@@ -1,4 +1,4 @@
-VERSION ?= 1.2.2
+VERSION ?= 1.3.0-alpha.1
 #VERSION ?= $(shell git describe --tags --always)
 TARGET_FILE := containers@royg.shell-extension_$(VERSION).zip
 EXTRA_SOURCES = \
