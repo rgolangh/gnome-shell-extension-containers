@@ -4,7 +4,7 @@ RPM_VERSION_SUFFIX = $(shell printf '%s\n' '$(VERSION)' | sed -E 's/^v//; s/^[0-
 RPM_RELEASE ?= $(if $(RPM_VERSION_SUFFIX),$(if $(filter alpha.% beta.% rc.%,$(RPM_VERSION_SUFFIX)),0.$(RPM_VERSION_SUFFIX),2.$(RPM_VERSION_SUFFIX)),1)
 TARGET_FILE := containers@royg.shell-extension_$(VERSION).zip
 EXTRA_SOURCES = \
-	--extra-source=podman-icon.png \
+	--extra-source=podman-icon.svg \
 	--extra-source=classic.css \
 	--extra-source=modules
 
