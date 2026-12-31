@@ -37,7 +37,7 @@ export default class ContainersPreferences extends ExtensionPreferences {
         const sortBy = ["command", "created", "id", "image", "names", "runningfor", "size", "status"];
         const comboModel = new Gtk.StringList({strings: sortBy});
         const podListSortBy = new Adw.ComboRow({
-            title: _("Pod list sort by column"),
+            title: _("Container list sort by column"),
             model: comboModel,
         });
         let initVal = window._settings.get_string("pod-list-sort-by");
@@ -193,4 +193,3 @@ export default class ContainersPreferences extends ExtensionPreferences {
         settings.connect("changed::podman-connection", renderConnections);
     }
 }
-
