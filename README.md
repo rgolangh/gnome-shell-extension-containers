@@ -154,6 +154,20 @@ Debugging: Spin up an inline GNOME Shell session in a dedicated window:
   make debug
   ```
 
+Note: GNOME Shell 50 and newer cannot run nested in an existing session - `make debug-headless`
+runs an invisible shell with a virtual monitor for log-based validation instead.
+
+Testing interactively, without ending your session: create a dedicated test user with the
+extension installed and enabled, then switch to its session (GDM "Switch User", or a free
+virtual terminal such as Ctrl+Alt+F6):
+
+  ```bash
+  make test-user                # creates the user, installs and enables the extension
+  ```
+
+  On first open the plugin offers to activate the test user's podman socket - click it.
+  Remove the user again with `sudo userdel -r containers-test`.
+
 Contributions are welcome! Please ensure your code follows the project’s style guidelines and is thoroughly tested before submitting a pull request.
 
 ## Screenshot 📸

@@ -29,6 +29,24 @@ debug:
 debug-headless:
 	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell --headless --virtual-monitor 1920x1080
 
+TEST_USER ?= containers-test
+
+# create a dedicated user with the extension installed and enabled, so the
+# extension can be tested interactively in a second session (GDM "Switch
+# User" or Ctrl+Alt+F<n>) without ending the current session
+test-user: build
+	@if ! id $(TEST_USER) >/dev/null 2>&1; then \
+		sudo useradd -m $(TEST_USER); \
+		sudo passwd $(TEST_USER); \
+	fi
+	sudo -u $(TEST_USER) -H dbus-run-session -- gnome-extensions install -f $(TARGET_FILE)
+	sudo -u $(TEST_USER) -H dbus-run-session -- gsettings set org.gnome.shell enabled-extensions "['containers@royg']"
+	@echo ""
+	@echo "Extension installed and enabled for $(TEST_USER)."
+	@echo "Switch to a new session via the system menu 'Switch User' entry, or"
+	@echo "Ctrl+Alt+F6 for a login screen, and log in as $(TEST_USER)."
+	@echo "On first open the plugin offers to activate the user podman socket - click it."
+
 lint:
 	npm run lint
 
@@ -36,5 +54,5 @@ all: \
 	install \
 	enable
 
-.PHONY: tarbal build debug debug-headless enable install all lint
+.PHONY: tarbal build debug debug-headless test-user enable install all lint
 
