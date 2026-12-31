@@ -5,6 +5,7 @@ import GLib from "gi://GLib";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 
 import * as PodmanApi from "./podman-socket-api.js";
+import {getActiveConnection} from "./connections.js";
 
 const TERM_KEEP_ON_EXIT = true;
 const TERM_CLOSE_ON_EXIT = false;
@@ -14,7 +15,17 @@ Gio._promisify(Gio.Subprocess.prototype,
 
 export var podmanVersion;
 
-export async function init() {
+// the extension settings, set once on enable()
+let extensionSettings = null;
+
+/**
+ * Initialize the podman module with the extension settings and discover the
+ * podman version through the active connection.
+ * @param {Gio.Settings} settings - the extension settings
+ */
+export async function init(settings) {
+    extensionSettings = settings;
+    PodmanApi.setSettings(settings);
     if (podmanVersion === undefined) {
         await discoverPodmanVersion();
     }
@@ -25,10 +36,9 @@ export async function init() {
  * @returns {Container[]} list of containers as reported by podman
  */
 export async function getContainers(settings) {
-
     let jsonContainers;
     try {
-        jsonContainers = await PodmanApi.request(`containers/json?all=true`);
+        jsonContainers = await PodmanApi.request("containers/json?all=true");
     } catch (e) {
         console.error(e.message);
         throw new Error("Error occurred when fetching containers");
@@ -55,12 +65,12 @@ class Container {
         if (podmanVersion.newerOrEqualTo("5.0.0")) {
             Object.assign(this, jsonContainer);
         } else if (podmanVersion.newerOrEqualTo("2.0.3")) {
-            this.name = jsonContainer.Names[0].replace(/^\//, '');
+            this.name = jsonContainer.Names[0].replace(/^\//, "");
             this.id = jsonContainer.Id;
             this.state = jsonContainer.State;
             this.status = jsonContainer.Status;
             this.createdAt = new Date(jsonContainer.Created * 1000);
-            this.lables = jsonContainer.Labels
+            this.lables = jsonContainer.Labels;
             this.image = jsonContainer.Image;
             this.command = jsonContainer.Command;
             this.entrypoint = jsonContainer.Entrypoint;
@@ -76,7 +86,6 @@ class Container {
             this.status = jsonContainer.Status;
             this.createdAt = jsonContainer.Created;
         }
-
     }
 
     start() {
@@ -105,20 +114,20 @@ class Container {
 
     logs() {
         console.debug(`this state ${this.state} and is this === running ${this.State === "running"}`);
-        runCommandInTerminal(this.terminal, "podman logs -f", this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
+        runCommandInTerminal(this.terminal, podmanCmd("logs -f"), this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
     }
 
     watchTop() {
-        runCommandInTerminal(this.terminal, "watch podman top", this.Id, "");
+        runCommandInTerminal(this.terminal, `watch ${podmanCmd("top")}`, this.Id, "");
     }
 
     shell() {
         const loginShellCmd = "sh -c 's=${SHELL:-$(grep ^$(id -un): /etc/passwd 2>/dev/null | cut -d: -f7)}; exec ${s:-/bin/sh}'";
-        runCommandInTerminal(this.terminal, "podman exec -it", this.Id, loginShellCmd);
+        runCommandInTerminal(this.terminal, podmanCmd("exec -it"), this.Id, loginShellCmd);
     }
 
     stats() {
-        runCommandInTerminal(this.terminal, "podman stats", this.Id, "");
+        runCommandInTerminal(this.terminal, podmanCmd("stats"), this.Id, "");
     }
 
     async inspect() {
@@ -137,7 +146,6 @@ class Container {
                 status:  ${this.status}
                 image:   ${this.image}
                 created: ${this.createdAt}`;
-
     }
 
     details() {
@@ -157,8 +165,8 @@ class Container {
         containerDetails.push(`Ports: ${this.ports}`);
 
         // add more stats and info - inspect - SLOW
-        //this.inspect();
-        //containerDetails.push(`IP Address: ${this.ipAddress}`);
+        // this.inspect();
+        // containerDetails.push(`IP Address: ${this.ipAddress}`);
         return containerDetails.join("\n");
     }
 }
@@ -168,9 +176,9 @@ class Container {
  */
 async function discoverPodmanVersion() {
     try {
-        let v = await PodmanApi.request('/version');
+        let v = await PodmanApi.request("/version");
         podmanVersion = new Version(v.Version);
-        console.debug("new version ", podmanVersion)
+        console.debug("new version ", podmanVersion);
     } catch (e) {
         console.error(e.message);
         throw new Error("Error getting podman version");
@@ -182,15 +190,14 @@ class Version {
         const splits = v.split(".");
         this.major = splits[0];
         this.minor = splits[1];
-        this.preRelease = '';
+        this.preRelease = "";
         if (splits.length > 2) {
-            let patchWithPreRlease = splits.slice(2).join('.').split("-");
+            let patchWithPreRlease = splits.slice(2).join(".").split("-");
             this.patch = patchWithPreRlease[0];
             if (patchWithPreRlease[1]) {
-                this.preRelease = patchWithPreRlease.slice(1).join('-');
+                this.preRelease = patchWithPreRlease.slice(1).join("-");
             }
         }
-
     }
 
     newerOrEqualTo(v) {
@@ -214,10 +221,10 @@ class Version {
             return this.patch.localeCompare(other.patch);
         }
         if (this.preRelease !== other.preRelease) {
-            if (this.preRelease == '') {
+            if (this.preRelease === "") {
                 return 1;
             }
-            if (other.preRelease == '') {
+            if (other.preRelease === "") {
                 return -1;
             }
 
@@ -232,7 +239,7 @@ class Version {
         if (this.preRelease) {
             v = `${v}.${this.preRelease}`;
         }
-        return v
+        return v;
     }
 }
 
@@ -256,13 +263,25 @@ export async function spawnCommandline(cmdline) {
 }
 
 /**
+ * The podman command line, pointing the cli at the active connection so
+ * terminal actions (logs, shell, stats) work on the same containers as the
+ * REST client - be it the user socket, the root socket, or a remote podman.
+ * @param {string} [args] - extra podman arguments
+ * @returns {string} the podman command prefix
+ */
+export function podmanCmd(args = "") {
+    const connection = getActiveConnection(extensionSettings);
+    return `podman --url ${GLib.shell_quote(connection.uri)} ${args}`.trim();
+}
+
+/**
  * runCommand runs a podman container command using the cli
  * @param {string} command       the command verb
  * @param {string} containerName is the contaier name
  * @returns {string} command     output
  */
 async function runCommand(command, containerName) {
-    const cmdline = `podman ${command} ${containerName}`;
+    const cmdline = `${podmanCmd(command)} ${containerName}`;
     console.info(`running command ${cmdline}`);
 
     let out;
@@ -293,7 +312,10 @@ async function runCommand(command, containerName) {
 function runCommandInTerminal(terminal, command, containerName, args, keepOpenOnExit) {
     let cmdline;
     if (keepOpenOnExit) {
-        cmdline = `${terminal} bash -c '${command} ${containerName} ${args};read i'`;
+        // quote the whole inner command so the connection uri survives both
+        // the GLib shell parse and the inner bash -c
+        const inner = `${command} ${containerName} ${args};read i`;
+        cmdline = `${terminal} bash -c ${GLib.shell_quote(inner)}`;
     } else {
         cmdline = `${terminal} ${command} ${containerName} ${args}`;
     }
@@ -315,7 +337,7 @@ function runCommandInTerminal(terminal, command, containerName, args, keepOpenOn
  */
 export async function newEventsProcess(onEvent) {
     try {
-        const cmdline = "podman events --filter type=container --format '{\"name\": \"{{ .Name }}\"}'";
+        const cmdline = `${podmanCmd("events")} --filter type=container --format '{"name": "{{ .Name }}"}'`;
         const [, argv] = GLib.shell_parse_argv(cmdline);
         const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         const pipe = process.get_stdout_pipe();
@@ -393,17 +415,16 @@ export class Pod {
     }
 
     logs() {
-        runCommandInTerminal(this.terminal, "podman pod logs -f", this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
+        runCommandInTerminal(this.terminal, podmanCmd("pod logs -f"), this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
     }
 
     watchTop() {
-        runCommandInTerminal(this.terminal, "watch podman pod top", this.Id, "");
+        runCommandInTerminal(this.terminal, `watch ${podmanCmd("pod top")}`, this.Id, "");
     }
 
     stats() {
-        runCommandInTerminal(this.terminal, "podman pod stats", this.Id, "");
+        runCommandInTerminal(this.terminal, podmanCmd("pod stats"), this.Id, "");
     }
-
 }
 
 
