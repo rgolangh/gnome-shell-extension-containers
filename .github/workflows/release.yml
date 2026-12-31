@@ -15,8 +15,7 @@ jobs:
       - uses: actions/checkout@v4 
       - name: build
         run: |
-          VERSION="${GITHUB_REF#refs/tags/}"
-          make build VERSION="${VERSION}"
+          make build
         
       - name: publish release
         env:

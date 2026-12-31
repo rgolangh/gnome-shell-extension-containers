@@ -1,5 +1,7 @@
-VERSION ?= 1.3.0-alpha.1
-#VERSION ?= $(shell git describe --tags --always)
+VERSION ?= $(shell git describe --tags --always)
+RPM_VERSION ?= $(shell printf '%s\n' '$(VERSION)' | sed -E 's/^v//; s/-.*//')
+RPM_VERSION_SUFFIX = $(shell printf '%s\n' '$(VERSION)' | sed -E 's/^v//; s/^[0-9]+\.[0-9]+\.[0-9]+-?//; s/-/./g')
+RPM_RELEASE ?= $(if $(RPM_VERSION_SUFFIX),$(if $(filter alpha.% beta.% rc.%,$(RPM_VERSION_SUFFIX)),0.$(RPM_VERSION_SUFFIX),2.$(RPM_VERSION_SUFFIX)),1)
 TARGET_FILE := containers@royg.shell-extension_$(VERSION).zip
 EXTRA_SOURCES = \
 	--extra-source=podman-icon.png \
@@ -11,7 +13,11 @@ tarbal:
 
 rpm: tarbal
 	mkdir -p $(shell pwd)/rpms
-	podman build --build-arg EXTENSION_VERSION=$(VERSION) -v $(shell pwd)/rpms:/rpms:Z .
+	podman build \
+		--build-arg EXTENSION_VERSION=$(VERSION) \
+		--build-arg RPM_VERSION=$(RPM_VERSION) \
+		--build-arg RPM_RELEASE=$(RPM_RELEASE) \
+		-v $(shell pwd)/rpms:/rpms:Z .
 
 build: tarbal
 	glib-compile-schemas src/schemas
