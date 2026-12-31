@@ -255,12 +255,14 @@ export default class ContainersExtension extends Extension {
                 "Prune containers?",
                 "This removes all stopped containers and cannot be undone.",
                 "Prune",
-                () => Podman.spawnCommandline(Podman.podmanCmd("container prune -f"))
+                () => Podman.spawnCommandline(Podman.podmanCmd("container prune -f")),
+                () => this.onRadioOptionSelected("Containers")
             ).open(1, true));
         this.entitiesSection.addMenuItem(pruneContainers);
         const newContainer = new PopupMenu.PopupMenuItem("New Fedora rawhide Container");
         newContainer.connect("activate",
             () => Podman.spawnCommandline(Podman.podmanCmd("run -di registry.fedoraproject.org/fedora-minimal:rawhide /bin/bash"))
+                .then(() => this.onRadioOptionSelected("Containers"))
                 .catch(e => Main.notify("Error creating container", e.message)));
         this.entitiesSection.addMenuItem(newContainer);
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -272,7 +274,11 @@ export default class ContainersExtension extends Extension {
             }
             if (containers.length > 0) {
                 containers.forEach(container => {
-                    this._addEntityMenuItem(new ContainerSubMenuItem(container, {extraInfo: this._settings.get_boolean("extra-info")}));
+                    this._addEntityMenuItem(new ContainerSubMenuItem(
+                        container,
+                        {extraInfo: this._settings.get_boolean("extra-info")},
+                        () => this.onRadioOptionSelected("Containers")
+                    ));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No containers found"));
@@ -304,7 +310,11 @@ export default class ContainersExtension extends Extension {
                         return;
                     }
                     this._addEntityMenuItem(
-                        new PodSubMenuItem(new Podman.Pod(p, this._settings)));
+                        new PodSubMenuItem(new Podman.Pod(
+                            p,
+                            this._settings,
+                            () => this.onRadioOptionSelected("Pods")
+                        )));
                 });
             } else {
                 this.entitiesSection.addMenuItem(
@@ -329,7 +339,8 @@ export default class ContainersExtension extends Extension {
                 "Prune images?",
                 "This removes dangling images and cannot be undone.",
                 "Prune",
-                () => PodmanApi.request("images/prune", "POST")
+                () => PodmanApi.request("images/prune", "POST"),
+                () => this.onRadioOptionSelected("Images")
             ).open(1, true));
         this.entitiesSection.addMenuItem(pruneImages);
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
@@ -350,7 +361,8 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring image with unexpected id ${image.Id}`);
                         return;
                     }
-                    this._addEntityMenuItem(new ImageSubMenuItem(image, this._settings));
+                    this._addEntityMenuItem(new ImageSubMenuItem(
+                        image, this._settings, () => this.onRadioOptionSelected("Images")));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No images found"));
@@ -381,7 +393,8 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring volume with unexpected name ${volume.Name}`);
                         return;
                     }
-                    this._addEntityMenuItem(new VolumeSubMenuItem(volume, this._settings));
+                    this._addEntityMenuItem(new VolumeSubMenuItem(
+                        volume, this._settings, () => this.onRadioOptionSelected("Volumes")));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No volumes found"));
@@ -412,7 +425,8 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring network with unexpected id ${network.id}`);
                         return;
                     }
-                    this._addEntityMenuItem(new NetworkSubMenuItem(network, this._settings));
+                    this._addEntityMenuItem(new NetworkSubMenuItem(
+                        network, this._settings, () => this.onRadioOptionSelected("Networks")));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No networks found"));
