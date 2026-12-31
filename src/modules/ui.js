@@ -400,4 +400,3 @@ class RemoveDialog extends ModalDialog.ModalDialog {
 function createIcon(name, styleClass) {
     return new St.Icon({icon_name: name, style_class: `${styleClass} popup-menu-icon`});
 }
-

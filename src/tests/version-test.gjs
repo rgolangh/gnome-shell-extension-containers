@@ -44,7 +44,7 @@ class Version {
 
             console.log(`comparing prerelese ${this.preRelease} to ${other.preRelease}`);
             return this.preRelease?.localeCompare(other.preRelease);
-        }  
+        }
         return 0;
     }
 
