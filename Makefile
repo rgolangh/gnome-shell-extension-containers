@@ -24,7 +24,7 @@ enable:
 	gnome-extensions enable containers@royg
 
 debug:
-	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session gnome-shell --devkit --wayland
+	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell --wayland
 
 lint:
 	npm run lint
