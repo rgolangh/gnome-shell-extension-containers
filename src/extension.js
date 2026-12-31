@@ -122,12 +122,14 @@ export default class ContainersExtension extends Extension {
     /**
      * Add a section showing the active connection and allowing to switch
      * between the configured connections (user socket, root socket,
-     * podman machine, ...). Switching re-renders the menu through the
-     * changed::podman-connection settings watch.
+     * podman machine, ...) with a single click. Switching re-renders the
+     * menu through the changed::podman-connection settings watch, and is
+     * reflected in the Preferences > Connections page which watches the
+     * same key.
      */
     _addConnectionMenu() {
         const active = getActiveConnection(this._settings);
-        const connectionItem = new PopupMenu.PopupSubMenuMenuItem(`Connection: ${active.name}`);
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(`Connection: ${active.name}`));
         loadConnections(this._settings).forEach(connection => {
             const item = new PopupMenu.PopupMenuItem(connection.name);
             if (connection.name === active.name) {
@@ -138,9 +140,9 @@ export default class ContainersExtension extends Extension {
                     this._settings.set_string("podman-connection", connection.name);
                 }
             });
-            connectionItem.menu.addMenuItem(item);
+            this.menu.addMenuItem(item);
         });
-        this.menu.addMenuItem(connectionItem);
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
     }
 
     async renderContainersMenu() {
