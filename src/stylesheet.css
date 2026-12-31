@@ -55,9 +55,39 @@
     background-color: red;
 }
 
-.entities-buttons .popup-menu-item {
+.connection-switcher {
+    spacing: 10px;
+    padding: 4px 8px;
+}
+
+.connection-switcher-label {
+    font-weight: bold;
+}
+
+.connection-switcher-buttons {
+    spacing: 4px;
+}
+
+.connection-button {
+    padding: 4px 10px;
+}
+
+.connection-button:selected {
+    background-color: -st-accent-color;
+}
+
+.entities-buttons .entity-tabs {
+    spacing: 3px;
+}
+
+.entities-buttons .entity-tab-button {
     font-weight: bold;
     border-radius: 10px;
+    padding: 6px 2px;
+}
+
+.entities-buttons .entity-tab-button:selected {
+    background-color: -st-accent-color;
 }
 
 .container-name-label {
