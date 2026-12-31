@@ -61,7 +61,7 @@ You can install this extension directly from the [GNOME Extensions page](https:/
 
 Alternatively, enable it via Extensions → toggle **Containers**.
 
-`make build` and `make rpm` run the Shexli static analyzer on the packaged extension in a Podman container. Run `make shexli` to invoke the check directly. Podman is required; the analyzer image is built on first use.
+`make build` runs Shexli after creating the source tarball; `make shexli` invokes the analyzer directly. Shexli scans the extracted tarball in a Podman container. `make rpm` remains a separate RPM build. Podman is required; the analyzer image is built on first use.
 
 ## Preferences
 

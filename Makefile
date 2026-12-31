@@ -13,7 +13,7 @@ EXTRA_SOURCES = \
 tarbal:
 	tar -czvf $(SOURCE_TARBALL) --transform=s/src/gnome-shell-extension-containers-$(VERSION)/ src/*
 
-rpm: shexli
+rpm: tarbal
 	mkdir -p $(shell pwd)/rpms
 	podman build \
 		--build-arg EXTENSION_VERSION=$(VERSION) \
@@ -26,14 +26,14 @@ pack: tarbal
 	gnome-extensions pack -f $(EXTRA_SOURCES) src/
 	mv containers@royg.shell-extension.zip $(TARGET_FILE)
 
-shexli: pack
+shexli: tarbal
 	podman build --file build/shexli/Containerfile --tag $(SHEXLI_IMAGE) build/shexli
 	podman run --rm --interactive --network=none --read-only \
 		--tmpfs /tmp:rw,nosuid,nodev,noexec --user 65534:65534 --cap-drop=all \
 		--security-opt=no-new-privileges --entrypoint /bin/sh $(SHEXLI_IMAGE) \
-		-c 'cat > /tmp/extension.zip && exec shexli /tmp/extension.zip' < "$(TARGET_FILE)"
+		-c 'mkdir -p /tmp/extension && tar -xzf - --strip-components=1 -C /tmp/extension && exec shexli /tmp/extension' < "$(SOURCE_TARBALL)"
 
-build: shexli
+build: shexli pack
 
 install: build
 	gnome-extensions install -f $(TARGET_FILE)
