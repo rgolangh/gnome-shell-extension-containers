@@ -117,7 +117,7 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
  * @param {string} text - the text to copy
  */
 function setClipboard(text) {
-    St.get_clipboard().set_text(St.ClipboardType.CLIPBOARD, text);
+    St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
 }
 
 export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
@@ -213,7 +213,6 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
 
         this.menu.addAction("Show Logs", () => pod.logs());
         this.menu.addAction("Watch Top", () => pod.watchTop());
-        this.menu.addAction("Open Shell", () => pod.shell());
         this.menu.addAction("Watch Statistics", () => pod.stats());
         // the css nth- or last-of-type is probably not implemented in gjs
         this.menu.box.get_children().at(-1).add_style_class_name("last-container-menu-item");
@@ -243,9 +242,10 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     }
 
     constructor(image, _settings) {
-        super(image.RepoTags[0]);
+        const imageName = image.RepoTags?.[0] ?? image.Id;
+        super(imageName);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({text: image.RepoTags[0]});
+        const label = new St.Label({text: imageName});
         label.add_style_class_name("container-name-label");
         const actions = new PopupMenu.PopupBaseMenuItem({
             reactive: false,
@@ -258,17 +258,19 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const deleteBtn = createActionButton(
-            () => new RemoveDialog("image", image.RepoTags[0], () => PodmanApi.request(`images/${image.Id}`, "DELETE")).open(1, true),
+            () => new RemoveDialog("image", imageName, () => {
+                return PodmanApi.request(`images/${encodeURIComponent(image.Id)}`, "DELETE");
+            }).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
         let data = [];
         data.push(`Size: ${formatBytes(image.Size)}`);
         data.push(`Containers: ${image.Containers}`);
-        if (image.Labels !== null) {
-            data.push(image.Labels);
+        if (image.Labels && Object.keys(image.Labels).length > 0) {
+            data.push(`Labels: ${Object.entries(image.Labels).join("\n\t")}`);
         }
-        if (image.RepoTags.length > 0) {
+        if (image.RepoTags?.length > 0) {
             data.push(`Repo tags:\n\t${image.RepoTags.join("\n\t")}`);
         }
         const info = new PopupMenu.PopupMenuItem(data.join("\n"));
@@ -295,7 +297,12 @@ export class VolumeSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const deleteBtn = createActionButton(
-            () => new RemoveDialog("volume", volume.Name, () => PodmanApi.request(`volumes/${volume.Name}`, "DELETE")).open(1, true),
+            () => new RemoveDialog("volume", volume.Name, () => {
+                if (typeof volume.Name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(volume.Name)) {
+                    throw new Error("Volume has an invalid name");
+                }
+                return PodmanApi.request(`volumes/${encodeURIComponent(volume.Name)}`, "DELETE");
+            }).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
@@ -328,14 +335,16 @@ export class NetworkSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const deleteBtn = createActionButton(
-            () => new RemoveDialog("network", network.name, () => PodmanApi.request(`networks/${network.Id}`, "DELETE")).open(1, true),
+            () => new RemoveDialog("network", network.name, () => {
+                return PodmanApi.request(`networks/${encodeURIComponent(network.id)}`, "DELETE");
+            }).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
         const info = new PopupMenu.PopupMenuItem([
             `Driver: ${network.driver}`,
             `Interface: ${network.network_interface}`,
-            `Subnets: ${network.Subnets}`,
+            `Subnets: ${network.subnets?.length ? JSON.stringify(network.subnets) : "n/a"}`,
         ].join("\n"));
         info.add_style_class_name("container-info");
         this.menu.addMenuItem(info);
@@ -379,7 +388,7 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this.addButton({
             action: () => this.close(),
             label: "Cancel",
-            key: Clutter.KEY_Escapse,
+            key: Clutter.KEY_Escape,
         });
         this.addButton({
             action: () => {

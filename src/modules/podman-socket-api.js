@@ -33,6 +33,7 @@ Gio._promisify(Soup.Session.prototype,
 
 // the extension settings, set once on enable()
 let settings = null;
+let configuredConnection = null;
 // the connection the current session is bound to
 let boundConnection = null;
 let session = null;
@@ -44,11 +45,19 @@ let baseUri = null;
  * @param {Gio.Settings} extensionSettings - the extension settings
  */
 export function setSettings(extensionSettings) {
+    const connection = getActiveConnection(extensionSettings);
+    const connectionKey = JSON.stringify([connection.name, connection.uri]);
+    if (settings === extensionSettings && configuredConnection === connectionKey) {
+        return;
+    }
+
     settings = extensionSettings;
+    configuredConnection = connectionKey;
     // force a new session on the next request
     boundConnection = null;
     session = null;
     baseUri = null;
+    apiBase = DEFAULT_API_BASE;
 }
 
 /**
@@ -88,7 +97,7 @@ function ensureSession() {
         if (path !== null && !Gio.File.new_for_path(path).query_exists(null)) {
             throw new Error(`podman socket ${path} for connection ${connection.name} does not exist`);
         }
-        console.debug(`creating podman API session for connection ${connection.name} (${connection.uri})`);
+        console.debug(`creating podman API session for connection ${connection.name}`);
         createSession(connection);
     }
 }
@@ -96,7 +105,7 @@ function ensureSession() {
 /**
  * Send a request to the active podman connection.
  * Paths starting with "/" are used as-is (compat API such as /version and
- * /_ping), anything else is resolved under the stable libpod API.
+ * /_ping), anything else is resolved under the active libpod API version.
  * @param {string} apiPath - api path, for example "containers/json?all=true"
  * @param {string} [method] - the http method, defaults to GET
  * @param {object} [requestBody] - a json serializable request body
@@ -109,8 +118,6 @@ export async function request(apiPath, method = "GET", requestBody = null) {
     const path = apiPath.startsWith("/") ? apiPath : `${apiBase}/${apiPath}`;
     const base = baseUri.to_string().replace(/\/$/, "");
     const requestUrl = GLib.Uri.parse(`${base}${path}`, GLib.UriFlags.NONE);
-    console.debug(`podman api request ${method} ${requestUrl.to_string()}`);
-
     const message = new Soup.Message({method, uri: requestUrl});
     if (requestBody) {
         message.set_request_body_from_bytes(
@@ -123,17 +130,15 @@ export async function request(apiPath, method = "GET", requestBody = null) {
     const response = new TextDecoder("utf-8").decode(result.get_data());
     const status = message.get_status();
     if (status >= 400) {
-        throw new Error(`podman api ${method} ${path} failed with HTTP ${status}: ${response}`);
+        throw new Error(`podman api ${method} ${path} failed with HTTP ${status}`);
     }
-    console.debug(`podman api response ${response}`);
     if (response === "") {
         return "";
     }
     // most endpoints answer with json, /_ping answers with plain text
     try {
         return JSON.parse(response);
-    } catch (e) {
-        console.debug(`podman api response for ${path} is not json: ${e.message}`);
+    } catch {
         return response;
     }
 }

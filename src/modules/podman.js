@@ -14,6 +14,9 @@ Gio._promisify(Gio.Subprocess.prototype,
     "communicate_utf8_async", "communicate_utf8_finish");
 
 export var podmanVersion;
+let discoveringPodmanVersion = null;
+let initializedConnection = null;
+let connectionGeneration = 0;
 
 /**
  * Podman entity ids are 12-64 hex characters (short or full sha ids).
@@ -27,6 +30,18 @@ export function isValidId(id) {
     return typeof id === "string" && /^[0-9a-f]{12,64}$/i.test(id);
 }
 
+/**
+ * Validate and encode a pod ID for use as one API path segment.
+ * @param {string} id - a pod id
+ * @returns {string} encoded API path segment
+ */
+function podApiId(id) {
+    if (!isValidId(id)) {
+        throw new Error("Pod has an invalid ID");
+    }
+    return encodeURIComponent(id);
+}
+
 // the extension settings, set once on enable()
 let extensionSettings = null;
 
@@ -37,9 +52,25 @@ let extensionSettings = null;
  */
 export async function init(settings) {
     extensionSettings = settings;
+    const connection = getActiveConnection(settings);
+    const connectionKey = JSON.stringify([connection.name, connection.uri]);
+    if (connectionKey !== initializedConnection) {
+        initializedConnection = connectionKey;
+        connectionGeneration++;
+        podmanVersion = undefined;
+        discoveringPodmanVersion = null;
+    }
     PodmanApi.setSettings(settings);
     if (podmanVersion === undefined) {
-        await discoverPodmanVersion();
+        if (!discoveringPodmanVersion) {
+            const generation = connectionGeneration;
+            discoveringPodmanVersion = discoverPodmanVersion(generation).finally(() => {
+                if (generation === connectionGeneration) {
+                    discoveringPodmanVersion = null;
+                }
+            });
+        }
+        await discoveringPodmanVersion;
     }
 }
 /**
@@ -59,10 +90,12 @@ export async function getContainers(settings) {
     if (jsonContainers === null) {
         return [];
     }
+    if (!Array.isArray(jsonContainers)) {
+        return [];
+    }
 
     const containers = [];
     jsonContainers.forEach(e => {
-        console.debug(e);
         if (!isValidId(e.Id)) {
             console.warn(`ignoring container with unexpected id ${e.Id}`);
             return;
@@ -76,10 +109,20 @@ export async function getContainers(settings) {
 class Container {
     // settings: the extension's Gio.settings
     constructor(jsonContainer, settings) {
-        console.debug(`###@@@@##@@ JSON container -  ${jsonContainer}`);
         this.terminal = settings.get_string("terminal");
-        // keep the raw libpod api fields as-is, ui.js uses them (Names, Id, State...)
-        Object.assign(this, jsonContainer);
+        // Copy only fields consumed by the model and UI. API data is remote input.
+        this.Names = Array.isArray(jsonContainer.Names) && jsonContainer.Names.length > 0
+            ? jsonContainer.Names : [jsonContainer.Id];
+        this.Id = jsonContainer.Id;
+        this.State = jsonContainer.State;
+        this.Status = jsonContainer.Status;
+        this.Created = jsonContainer.Created;
+        this.StartedAt = jsonContainer.StartedAt;
+        this.Image = jsonContainer.Image;
+        this.Command = jsonContainer.Command;
+        this.Entrypoint = jsonContainer.Entrypoint;
+        this.Labels = jsonContainer.Labels ?? {};
+        this.Ports = jsonContainer.Ports;
         // normalized fields used by details(), toString() and the menu
         this.name = jsonContainer.Names?.[0]?.replace(/^\//, "") ?? jsonContainer.Id;
         this.id = jsonContainer.Id;
@@ -122,8 +165,7 @@ class Container {
     }
 
     logs() {
-        console.debug(`this state ${this.state} and is this === running ${this.State === "running"}`);
-        runCommandInTerminal(this.terminal, podmanCmd("logs -f"), this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
+        runCommandInTerminal(this.terminal, podmanCmd("logs -f"), this.Id, "", this.state === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
     }
 
     watchTop() {
@@ -138,15 +180,6 @@ class Container {
 
     stats() {
         runCommandInTerminal(this.terminal, podmanCmd("stats"), this.Id, "");
-    }
-
-    async inspect() {
-        const out = await runCommand("inspect --format json", this.Id);
-        let json = JSON.parse(out);
-        if (json.length > 0 && json[0].NetworkSettings !== null) {
-            const ipAddress = JSON.stringify(json[0].NetworkSettings.IPAddress);
-            this.ipAddress = ipAddress ? "n/a" : ipAddress;
-        }
     }
 
     toString() {
@@ -174,21 +207,21 @@ class Container {
         }
         containerDetails.push(`Ports: ${this.ports}`);
 
-        // add more stats and info - inspect - SLOW
-        // this.inspect();
-        // containerDetails.push(`IP Address: ${this.ipAddress}`);
         return containerDetails.join("\n");
     }
 }
 
 /**
  * discoverPodmanVersion fetches the podman version from cli
+ * @param {number} generation - connection generation to avoid stale responses
  */
-async function discoverPodmanVersion() {
+async function discoverPodmanVersion(generation) {
     try {
         let v = await PodmanApi.request("/version");
+        if (generation !== connectionGeneration) {
+            return;
+        }
         podmanVersion = new Version(v.Version);
-        console.debug("new version ", podmanVersion);
 
         // some handlers (networks) reject the /v1.0.0 pin - use the
         // server's advertised minimum libpod version instead
@@ -222,8 +255,6 @@ class Version {
     }
 
     compare(other) {
-        console.log(`comparing ${this} with ${other}`);
-        console.debug(`compare ${this} with ${other}`);
         if (this.major !== other.major) {
             return Math.sign(this.major - other.major);
         }
@@ -234,7 +265,6 @@ class Version {
             if (this.patch === null) {
                 return -1;
             }
-            console.log(`comparing patch ${this.patch} to ${other.patch}`);
             return this.patch.localeCompare(other.patch);
         }
         if (this.preRelease !== other.preRelease) {
@@ -245,7 +275,6 @@ class Version {
                 return -1;
             }
 
-            console.log(`comparing prerelese ${this.preRelease} to ${other.preRelease}`);
             return this.preRelease?.localeCompare(other.preRelease);
         }
         return 0;
@@ -301,18 +330,14 @@ async function runCommand(command, containerName) {
     // quote the name so endpoint data can never turn into extra arguments
     // or shell syntax
     const cmdline = `${podmanCmd(command)} ${GLib.shell_quote(containerName)}`;
-    console.info(`running command ${cmdline}`);
-
     let out;
     try {
         out = await spawnCommandline(cmdline);
-        console.info(`command on ${containerName} terminated successfully`);
     } catch (e) {
         const errMsg = `Error occurred when running ${command} on container ${containerName}`;
         Main.notify(errMsg, e.message);
         console.error(`${errMsg}: ${e.message}`);
     }
-    console.debug(out);
     return out;
 }
 
@@ -339,10 +364,8 @@ function runCommandInTerminal(terminal, command, containerName, args, keepOpenOn
     } else {
         cmdline = `${terminal} ${command} ${quotedName} ${args}`;
     }
-    console.debug(`running command ${cmdline}`);
     try {
         GLib.spawn_command_line_async(cmdline);
-        console.debug(`command on ${containerName} terminated successfully`);
     } catch (e) {
         const errMsg = `Error occurred when running ${command} on container ${containerName}`;
         Main.notify(errMsg, e.message);
@@ -355,13 +378,13 @@ function runCommandInTerminal(terminal, command, containerName, args, keepOpenOn
  * @param {Function} onEvent - run onEvent function on every line read
  * @returns {Gio.Subprocess} process - The process handle
  */
-export async function newEventsProcess(onEvent) {
+export function newEventsProcess(onEvent) {
     try {
         const cmdline = `${podmanCmd("events")} --filter type=container --format '{"name": "{{ .Name }}"}'`;
         const [, argv] = GLib.shell_parse_argv(cmdline);
         const process = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         const pipe = process.get_stdout_pipe();
-        await _read(pipe, onEvent);
+        _read(pipe, onEvent);
         return process;
     } catch (e) {
         console.error(e.message);
@@ -374,10 +397,15 @@ export async function newEventsProcess(onEvent) {
  * @param {Gio.inputStream} inputStream - Input stream of an array of json messages, where each entry is a single event on a container. See "man podman-events".
  * @param {Function} onEvent - Function to apply on each container event
  */
-async function _read(inputStream, onEvent) {
-    await inputStream.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, null, (source, result) => {
-        const rawjson = new TextDecoder().decode(source.read_bytes_finish(result).toArray());
-        console.debug(`raw json answer: ${rawjson}`);
+function _read(inputStream, onEvent) {
+    inputStream.read_bytes_async(4096, GLib.PRIORITY_DEFAULT, null, (source, result) => {
+        let rawjson;
+        try {
+            rawjson = new TextDecoder().decode(source.read_bytes_finish(result).toArray());
+        } catch (e) {
+            console.error(`Error finishing podman events read: ${e.message}`);
+            return;
+        }
         if (rawjson === "") {
             // no output is EOF, no need to continue processing
             return;
@@ -387,7 +415,6 @@ async function _read(inputStream, onEvent) {
             if (j !== "") {
                 try {
                     const containerEvent = JSON.parse(j);
-                    console.debug(`firing callback on container event ${containerEvent}`);
                     onEvent(containerEvent);
                 } catch (e) {
                     console.error(`json parse error ${e}`);
@@ -404,38 +431,41 @@ async function _read(inputStream, onEvent) {
 export class Pod {
     // settings: the extension's Gio.settings
     constructor(jsonPod, settings) {
-        console.debug(`JSON pod -  ${jsonPod}`);
-        console.debug(`settings -  ${settings}`);
-        Object.assign(this, jsonPod);
+        this.Id = jsonPod.Id;
+        this.Name = jsonPod.Name;
+        this.Status = jsonPod.Status;
+        this.Labels = jsonPod.Labels ?? {};
+        this.Containers = jsonPod.Containers ?? [];
         this.terminal = settings.get_string("terminal");
     }
 
     start() {
-        PodmanApi.request(`pods/${this.Id}/start`, "POST");
+        PodmanApi.request(`pods/${podApiId(this.Id)}/start`, "POST");
     }
 
     rm() {
-        PodmanApi.request(`pods/${this.Id}`, "DELETE");
+        PodmanApi.request(`pods/${podApiId(this.Id)}`, "DELETE");
     }
 
     stop() {
-        PodmanApi.request(`pods/${this.Id}/stop`, "POST");
+        PodmanApi.request(`pods/${podApiId(this.Id)}/stop`, "POST");
     }
 
     restart() {
-        PodmanApi.request(`pods/${this.Id}/restart`, "POST");
+        PodmanApi.request(`pods/${podApiId(this.Id)}/restart`, "POST");
     }
 
     pause() {
-        PodmanApi.request(`pods/${this.Id}/pause`, "POST");
+        PodmanApi.request(`pods/${podApiId(this.Id)}/pause`, "POST");
     }
 
     unpause() {
-        PodmanApi.request(`pods/${this.Id}/unpause`, "POST");
+        PodmanApi.request(`pods/${podApiId(this.Id)}/unpause`, "POST");
     }
 
     logs() {
-        runCommandInTerminal(this.terminal, podmanCmd("pod logs -f"), this.Id, "", this.State === "running" ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
+        const running = ["running", "up"].includes(String(this.Status).toLowerCase());
+        runCommandInTerminal(this.terminal, podmanCmd("pod logs -f"), this.Id, "", running ? TERM_CLOSE_ON_EXIT : TERM_KEEP_ON_EXIT);
     }
 
     watchTop() {

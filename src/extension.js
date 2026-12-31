@@ -25,6 +25,8 @@ export default class ContainersExtension extends Extension {
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
         this.menu = this._indicator.menu;
         this._settings = this.getSettings();
+        this._menuRenderId = 0;
+        this._entityRenderId = 0;
 
         this._indicator.menu.box.add_style_class_name("containers-extension-menu");
         const hbox = new St.BoxLayout({style_class: "panel-status-menu-box"});
@@ -36,13 +38,16 @@ export default class ContainersExtension extends Extension {
 
         this._indicator.menu.connect("open-state-changed", () => {
             if (this.menu.isOpen) {
-                this._renderMenu();
-                this._sync();
+                this._renderMenu()
+                    .then(() => this._sync())
+                    .catch(e => console.error(`Unable to refresh the podman menu: ${e.message}`));
             } else {
                 this._stop_sync();
             }
         });
         this._connectionChangedId = this._settings.connect("changed::podman-connection",
+            () => this._onConnectionChanged());
+        this._connectionsChangedId = this._settings.connect("changed::podman-connections",
             () => this._renderMenu());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
         await this._renderMenu();
@@ -54,9 +59,15 @@ export default class ContainersExtension extends Extension {
      */
     disable() {
         console.log("disabling containers extension");
+        this._menuRenderId++;
+        this._entityRenderId++;
         if (this._connectionChangedId) {
             this._settings?.disconnect(this._connectionChangedId);
             this._connectionChangedId = null;
+        }
+        if (this._connectionsChangedId) {
+            this._settings?.disconnect(this._connectionsChangedId);
+            this._connectionsChangedId = null;
         }
         this._indicator?.destroy();
         this._indicator = null;
@@ -64,24 +75,42 @@ export default class ContainersExtension extends Extension {
     }
 
     async _sync() {
-        this.podmanListenCmd = await Podman.newEventsProcess(containerEvent => {
-            console.debug(`container event for container ${containerEvent.name}`);
-            this._renderMenu();
+        if (this.podmanListenCmd) {
+            return;
+        }
+        this.podmanListenCmd = await Podman.newEventsProcess(_containerEvent => {
+            if (this.menu?.isOpen && this._activeRadioChoice) {
+                this.onRadioOptionSelected(this._activeRadioChoice);
+            }
         });
+    }
+
+    async _onConnectionChanged() {
+        await this._stop_sync();
+        await this._renderMenu();
+        if (this.menu?.isOpen) {
+            await this._sync();
+        }
     }
 
     async _stop_sync() {
         try {
-            const out = this.podmanListenCmd?.get_stdout_pipe();
+            const process = this.podmanListenCmd;
+            this.podmanListenCmd = null;
+            if (!process) {
+                return;
+            }
+            const out = process.get_stdout_pipe();
             await out.close_async(0, null, () => { });
-            await this.podmanListenCmd.force_exit();
-            console.debug(`podman events process status ${this.podmanListenCmd.get_status()}`);
+            process.force_exit();
         } catch (e) {
             console.error(`cleaning up podman events subprocess failed ${e}`);
         }
     }
 
     async _renderMenu() {
+        const renderId = ++this._menuRenderId;
+        this._entityRenderId++;
         this.menu.removeAll();
         const prefs = new PopupMenu.PopupMenuItem("Preferences");
         prefs.connect("activate", () => this.openPreferences());
@@ -108,7 +137,22 @@ export default class ContainersExtension extends Extension {
             }
             return;
         }
-        await Podman.init(this._settings);
+        try {
+            await Podman.init(this._settings);
+        } catch (e) {
+            if (renderId !== this._menuRenderId) {
+                return;
+            }
+            console.error(`Unable to initialize Podman connection ${connection.name}: ${e.message}`);
+            this.menu.addMenuItem(new PopupMenu.PopupMenuItem(
+                `Unable to connect to Podman (${connection.name}). Check the connection and permissions.`, {
+                    reactive: false,
+                }));
+            return;
+        }
+        if (renderId !== this._menuRenderId) {
+            return;
+        }
 
         this.entitiesButtonSections = new PopupMenu.PopupMenuSection();
         this.entitiesButtonSections.actor.add_style_class_name("entities-buttons");
@@ -162,7 +206,11 @@ export default class ContainersExtension extends Extension {
         this.menu.addMenuItem(row);
     }
 
-    async renderContainersMenu() {
+    _isCurrentEntityRender(renderId, entity) {
+        return renderId === this._entityRenderId && this._activeRadioChoice === entity;
+    }
+
+    async renderContainersMenu(renderId) {
         this.entitiesSection.removeAll();
         const pruneContainers = new PopupMenu.PopupMenuItem("Prune Containers");
         pruneContainers.connect("activate",
@@ -176,16 +224,20 @@ export default class ContainersExtension extends Extension {
 
         try {
             const containers = await Podman.getContainers(this._settings);
-            console.debug(`found ${containers.length} containers`);
+            if (!this._isCurrentEntityRender(renderId, "Containers")) {
+                return;
+            }
             if (containers.length > 0) {
                 containers.forEach(container => {
-                    console.debug(container.toString());
                     this.entitiesSection.addMenuItem(new ContainerSubMenuItem(container, {extraInfo: this._settings.get_boolean("extra-info")}));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No containers found"));
             }
         } catch (err) {
+            if (!this._isCurrentEntityRender(renderId, "Containers")) {
+                return;
+            }
             this.entitiesSection.removeAll();
             const errMsg = `Error occurred when fetching containers ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
@@ -193,20 +245,21 @@ export default class ContainersExtension extends Extension {
         }
     }
 
-    async renderPodsMenu() {
+    async renderPodsMenu(renderId) {
         this.entitiesSection.removeAll();
         try {
-            const pods = await PodmanApi.request("pods/json") ?? [];
-            console.debug(`found ${pods.length} pods`);
+            const podResponse = await PodmanApi.request("pods/json");
+            if (!this._isCurrentEntityRender(renderId, "Pods")) {
+                return;
+            }
+            const pods = Array.isArray(podResponse) ? podResponse : [];
 
             if (pods.length > 0) {
                 pods.forEach(p => {
-                    console.debug(p);
                     if (!Podman.isValidId(p.Id)) {
                         console.warn(`ignoring pod with unexpected id ${p.Id}`);
                         return;
                     }
-                    console.debug(`setting ${this._settings}`);
                     this.entitiesSection.addMenuItem(
                         new PodSubMenuItem(new Podman.Pod(p, this._settings)));
                 });
@@ -215,6 +268,9 @@ export default class ContainersExtension extends Extension {
                     new PopupMenu.PopupMenuItem("No pods found"));
             }
         } catch (err) {
+            if (!this._isCurrentEntityRender(renderId, "Pods")) {
+                return;
+            }
             this.entitiesSection.removeAll();
             const errMsg = `Error occurred when fetching pods ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
@@ -222,7 +278,7 @@ export default class ContainersExtension extends Extension {
         }
     }
 
-    async renderImagesMenu() {
+    async renderImagesMenu(renderId) {
         this.entitiesSection.removeAll();
         const pruneImages = new PopupMenu.PopupMenuItem("Prune Images");
         pruneImages.connect("activate",
@@ -231,21 +287,30 @@ export default class ContainersExtension extends Extension {
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         try {
-            const images = await PodmanApi.request("images/json?dangling=false") ?? [];
-            console.debug(`found ${images.length} images`);
+            const imageResponse = await PodmanApi.request("images/json?dangling=false");
+            if (!this._isCurrentEntityRender(renderId, "Images")) {
+                return;
+            }
+            const images = Array.isArray(imageResponse) ? imageResponse : [];
 
             if (images.length > 0) {
                 images.forEach(image => {
                     if (image.Dangling === true) {
                         return;
                     }
-                    console.debug(`${image.Names}`);
+                    if (!Podman.isValidId(image.Id)) {
+                        console.warn(`ignoring image with unexpected id ${image.Id}`);
+                        return;
+                    }
                     this.entitiesSection.addMenuItem(new ImageSubMenuItem(image, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No images found"));
             }
         } catch (err) {
+            if (!this._isCurrentEntityRender(renderId, "Images")) {
+                return;
+            }
             this.entitiesSection.removeAll();
             const errMsg = `Error occurred when fetching images ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
@@ -253,21 +318,30 @@ export default class ContainersExtension extends Extension {
         }
     }
 
-    async renderVolumesMenu() {
+    async renderVolumesMenu(renderId) {
         this.entitiesSection.removeAll();
         try {
-            const volumes = await PodmanApi.request("volumes/json") ?? [];
-            console.debug(`found ${volumes.length} volumes`);
+            const volumeResponse = await PodmanApi.request("volumes/json");
+            if (!this._isCurrentEntityRender(renderId, "Volumes")) {
+                return;
+            }
+            const volumes = Array.isArray(volumeResponse) ? volumeResponse : [];
 
             if (volumes.length > 0) {
-                volumes.slice(0, 10).forEach(volume => {
-                    console.debug(`${volume.Name}`);
+                volumes.forEach(volume => {
+                    if (typeof volume.Name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(volume.Name)) {
+                        console.warn(`ignoring volume with unexpected name ${volume.Name}`);
+                        return;
+                    }
                     this.entitiesSection.addMenuItem(new VolumeSubMenuItem(volume, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No volumes found"));
             }
         } catch (err) {
+            if (!this._isCurrentEntityRender(renderId, "Volumes")) {
+                return;
+            }
             this.entitiesSection.removeAll();
             const errMsg = `Error occurred when fetching volumes ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
@@ -275,21 +349,30 @@ export default class ContainersExtension extends Extension {
         }
     }
 
-    async renderNetworksMenu() {
+    async renderNetworksMenu(renderId) {
         this.entitiesSection.removeAll();
         try {
-            const networks = await PodmanApi.request("networks/json") ?? [];
-            console.debug(`found ${networks.length} networks`);
+            const networkResponse = await PodmanApi.request("networks/json");
+            if (!this._isCurrentEntityRender(renderId, "Networks")) {
+                return;
+            }
+            const networks = Array.isArray(networkResponse) ? networkResponse : [];
 
             if (networks.length > 0) {
-                networks.slice(0, 10).forEach(network => {
-                    console.debug(`${network.Name}`);
+                networks.forEach(network => {
+                    if (!Podman.isValidId(network.id)) {
+                        console.warn(`ignoring network with unexpected id ${network.id}`);
+                        return;
+                    }
                     this.entitiesSection.addMenuItem(new NetworkSubMenuItem(network, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No networks found"));
             }
         } catch (err) {
+            if (!this._isCurrentEntityRender(renderId, "Networks")) {
+                return;
+            }
             this.entitiesSection.removeAll();
             const errMsg = `Error occurred when fetching networks ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
@@ -321,6 +404,7 @@ export default class ContainersExtension extends Extension {
 
     async onRadioOptionSelected(selectedOption) {
         this._activeRadioChoice = selectedOption;
+        const renderId = ++this._entityRenderId;
 
         this._radioItems.forEach(button => {
             if (button.label === selectedOption) {
@@ -332,22 +416,19 @@ export default class ContainersExtension extends Extension {
 
         switch (selectedOption) {
             case "Containers":
-                await this.renderContainersMenu();
+                await this.renderContainersMenu(renderId);
                 break;
             case "Pods":
-                await this.renderPodsMenu();
+                await this.renderPodsMenu(renderId);
                 break;
             case "Images":
-                await this.renderImagesMenu();
+                await this.renderImagesMenu(renderId);
                 break;
             case "Volumes":
-                await this.renderVolumesMenu();
+                await this.renderVolumesMenu(renderId);
                 break;
             case "Networks":
-                await this.renderNetworksMenu();
-                break;
-            default:
-                console.log("nothing to render");
+                await this.renderNetworksMenu(renderId);
                 break;
         }
     }
