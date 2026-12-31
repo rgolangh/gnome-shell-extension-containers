@@ -14,6 +14,7 @@ rpm: tarbal
 	podman build -v $(shell pwd)/rpms:/rpms:Z .
 
 build: tarbal
+	glib-compile-schemas src/schemas
 	gnome-extensions pack -f $(EXTRA_SOURCES) src/
 	mv containers@royg.shell-extension.zip $(TARGET_FILE)
 
@@ -31,6 +32,10 @@ debug-headless:
 
 TEST_USER ?= containers-test
 
+# stage the built zip outside the build directory - other users cannot
+# traverse /home/<developer> to read it directly
+TEST_ZIP = /tmp/$(TARGET_FILE)
+
 # create a dedicated user with the extension installed and enabled, so the
 # extension can be tested interactively in a second session (GDM "Switch
 # User" or Ctrl+Alt+F<n>) without ending the current session
@@ -39,7 +44,9 @@ test-user: build
 		sudo useradd -m $(TEST_USER); \
 		sudo passwd $(TEST_USER); \
 	fi
-	sudo -u $(TEST_USER) -H dbus-run-session -- gnome-extensions install -f $(TARGET_FILE)
+	sudo install -o $(TEST_USER) -m 600 $(TARGET_FILE) $(TEST_ZIP)
+	sudo -u $(TEST_USER) -H dbus-run-session -- gnome-extensions install -f $(TEST_ZIP)
+	sudo rm -f $(TEST_ZIP)
 	sudo -u $(TEST_USER) -H dbus-run-session -- gsettings set org.gnome.shell enabled-extensions "['containers@royg']"
 	@echo ""
 	@echo "Extension installed and enabled for $(TEST_USER)."
