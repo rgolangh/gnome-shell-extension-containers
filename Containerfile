@@ -1,7 +1,9 @@
 FROM quay.io/fedora/fedora:42
 MAINTAINER Roy Golan<royg21@gmail.com>
 
-ARG EXTENSION_VERSION=1.3.0-alpha.1
+ARG EXTENSION_VERSION
+ARG RPM_VERSION
+ARG RPM_RELEASE
 
 RUN dnf update -y && \
     dnf install -y rpmdevtools fedora-packager && \
@@ -15,6 +17,10 @@ USER builder
 WORKDIR /home/builder/rpmbuild/SPECS
 COPY gnome-shell-extension-containers.spec .
 COPY gnome-shell-extension-containers-${EXTENSION_VERSION}.tar.gz ../SOURCES/
-RUN rpmbuild -ba gnome-shell-extension-containers.spec
+RUN rpmbuild -ba \
+    --define "extension_version ${EXTENSION_VERSION}" \
+    --define "rpm_version ${RPM_VERSION}" \
+    --define "rpm_release ${RPM_RELEASE}" \
+    gnome-shell-extension-containers.spec
 USER 0
 RUN ls -lar ../RPMS && cp -r -v ../RPMS/* /rpms
