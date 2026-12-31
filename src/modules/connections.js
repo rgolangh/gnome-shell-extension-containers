@@ -1,8 +1,7 @@
 "use strict";
 
 import Gio from "gi://Gio";
-
-const uid = new Gio.Credentials().get_unix_user();
+import GLib from "gi://GLib";
 
 /**
  * Built-in connections used when the podman-connections setting is empty.
@@ -12,7 +11,7 @@ const uid = new Gio.Credentials().get_unix_user();
  */
 export const DEFAULT_USER_CONNECTION = {
     name: "user",
-    uri: `unix:///var/run/user/${uid}/podman/podman.sock`,
+    uri: `unix://${GLib.get_user_runtime_dir()}/podman/podman.sock`,
 };
 
 export const DEFAULT_ROOT_CONNECTION = {

@@ -82,8 +82,7 @@ export async function getContainers(settings) {
     let jsonContainers;
     try {
         jsonContainers = await PodmanApi.request("containers/json?all=true");
-    } catch (e) {
-        console.error(e.message);
+    } catch {
         throw new Error("Error occurred when fetching containers");
     }
 
@@ -97,7 +96,6 @@ export async function getContainers(settings) {
     const containers = [];
     jsonContainers.forEach(e => {
         if (!isValidId(e.Id)) {
-            console.warn(`ignoring container with unexpected id ${e.Id}`);
             return;
         }
         let c = new Container(e, settings);
@@ -263,8 +261,7 @@ async function discoverPodmanVersion(generation) {
         if (engine?.Details?.MinAPIVersion) {
             PodmanApi.setApiVersion(engine.Details.MinAPIVersion);
         }
-    } catch (e) {
-        console.error(e.message);
+    } catch {
         throw new Error("Error getting podman version");
     }
 }
@@ -316,7 +313,6 @@ async function runCommand(command, containerName) {
     } catch (e) {
         const errMsg = `Error occurred when running ${command} on container ${containerName}`;
         Main.notify(errMsg, e.message);
-        console.error(`${errMsg}: ${e.message}`);
     }
     return out;
 }
@@ -349,7 +345,6 @@ function runCommandInTerminal(terminal, command, containerName, args, keepOpenOn
     } catch (e) {
         const errMsg = `Error occurred when running ${command} on container ${containerName}`;
         Main.notify(errMsg, e.message);
-        console.error(`${errMsg}: ${e.message}`);
     }
 }
 
@@ -366,8 +361,7 @@ export function newEventsProcess(onEvent) {
         const pipe = process.get_stdout_pipe();
         _read(pipe, onEvent);
         return process;
-    } catch (e) {
-        console.error(e.message);
+    } catch {
         throw new Error("Error occurred when fetching containers");
     }
 }
@@ -471,7 +465,6 @@ async function runPodApiCommand(pod, action, request) {
     } catch (e) {
         const error = `Error occurred when attempting to ${action} pod ${pod.Name}`;
         Main.notify(error, e.message);
-        console.error(`${error}: ${e.message}`);
         return;
     }
     try {

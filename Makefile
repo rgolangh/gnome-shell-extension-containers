@@ -11,7 +11,10 @@ EXTRA_SOURCES = \
 	--extra-source=modules
 
 tarbal:
-	tar -czvf $(SOURCE_TARBALL) --transform=s/src/gnome-shell-extension-containers-$(VERSION)/ src/*
+	tar -czvf $(SOURCE_TARBALL) \
+		--exclude=src/tests \
+		--exclude=src/schemas/gschemas.compiled \
+		--transform=s/src/gnome-shell-extension-containers-$(VERSION)/ src/*
 
 rpm: tarbal
 	mkdir -p $(shell pwd)/rpms
