@@ -24,7 +24,7 @@ enable:
 	gnome-extensions enable containers@royg
 
 debug:
-	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell --wayland
+	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell --headless --virtual-monitor 1920x1080
 
 lint:
 	npm run lint
