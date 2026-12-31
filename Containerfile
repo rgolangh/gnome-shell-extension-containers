@@ -1,4 +1,4 @@
-FROM quay.io/fedora/fedora:42
+FROM quay.io/fedora/fedora:45
 MAINTAINER Roy Golan<royg21@gmail.com>
 
 ARG EXTENSION_VERSION
