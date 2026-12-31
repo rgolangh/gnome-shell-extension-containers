@@ -105,6 +105,7 @@ export default class ContainersPreferences extends ExtensionPreferences {
         page.add(addGroup);
 
         let connectionRows = [];
+        let syncingActiveCombo = false;
 
         const renderConnections = () => {
             connectionRows.forEach(row => listGroup.remove(row));
@@ -129,16 +130,26 @@ export default class ContainersPreferences extends ExtensionPreferences {
             });
 
             const connections = loadConnections(settings);
-            activeModel.splice(0, activeModel.get_n_items(),
-                connections.map(c => c.name));
             const activeIndex = Math.max(
                 connections.findIndex(c => c.name === settings.get_string("podman-connection")), 0);
-            if (activeCombo.get_selected() !== activeIndex) {
-                activeCombo.set_selected(activeIndex);
+            // rebuilding the model fires notify::selected-item; don't let
+            // that write the setting back while we sync from it
+            syncingActiveCombo = true;
+            try {
+                activeModel.splice(0, activeModel.get_n_items(),
+                    connections.map(c => c.name));
+                if (activeCombo.get_selected() !== activeIndex) {
+                    activeCombo.set_selected(activeIndex);
+                }
+            } finally {
+                syncingActiveCombo = false;
             }
         };
 
         activeCombo.connect("notify::selected-item", () => {
+            if (syncingActiveCombo) {
+                return;
+            }
             const selected = activeCombo.get_selected_item();
             if (selected && selected.get_string() !== settings.get_string("podman-connection")) {
                 settings.set_string("podman-connection", selected.get_string());
