@@ -179,7 +179,7 @@ export default class ContainersExtension extends Extension {
     async renderPodsMenu() {
         this.entitiesSection.removeAll();
         try {
-            const pods = await PodmanApi.request("pods/json");
+            const pods = await PodmanApi.request("pods/json") ?? [];
             console.debug(`found ${pods.length} pods`);
 
             if (pods.length > 0) {
@@ -214,7 +214,7 @@ export default class ContainersExtension extends Extension {
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         try {
-            const images = await PodmanApi.request("images/json?dangling=false");
+            const images = await PodmanApi.request("images/json?dangling=false") ?? [];
             console.debug(`found ${images.length} images`);
 
             if (images.length > 0) {
@@ -239,7 +239,7 @@ export default class ContainersExtension extends Extension {
     async renderVolumesMenu() {
         this.entitiesSection.removeAll();
         try {
-            const volumes = await PodmanApi.request("volumes/json");
+            const volumes = await PodmanApi.request("volumes/json") ?? [];
             console.debug(`found ${volumes.length} volumes`);
 
             if (volumes.length > 0) {
@@ -261,7 +261,7 @@ export default class ContainersExtension extends Extension {
     async renderNetworksMenu() {
         this.entitiesSection.removeAll();
         try {
-            const networks = await PodmanApi.request("networks/json");
+            const networks = await PodmanApi.request("networks/json") ?? [];
             console.debug(`found ${networks.length} networks`);
 
             if (networks.length > 0) {

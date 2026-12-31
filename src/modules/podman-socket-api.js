@@ -7,11 +7,25 @@ import Gio from "gi://Gio";
 import {getActiveConnection, unixSocketPath} from "./connections.js";
 
 /**
- * Podman's stable libpod API. Version-pinned endpoints (for example
- * /v4.9.3/libpod) would break on every podman upgrade or when talking to
- * a remote podman with a different version.
+ * The libpod api base. A version prefix is mandatory, and some handlers
+ * (networks, added in podman 4) reject the stable /v1.0.0 pin with
+ * "given version is not supported". The server's advertised minimum api
+ * version - discovered through /version during init - is accepted by
+ * every handler, so that is what we use; the stable pin is the fallback.
  */
-const API_BASE = "/v1.0.0/libpod";
+const DEFAULT_API_BASE = "/v1.0.0/libpod";
+let apiBase = DEFAULT_API_BASE;
+
+/**
+ * Point the client at the given libpod api version, for example the
+ * server's advertised minimum.
+ *
+ * @param {string} version - the libpod api version to use
+ */
+export function setApiVersion(version) {
+    apiBase = `/v${version}/libpod`;
+    console.debug(`podman api base is now ${apiBase}`);
+}
 
 const USER_AGENT = "GJS Soup for gnome-shell-extension-containers";
 
@@ -93,7 +107,7 @@ function ensureSession() {
 export async function request(apiPath, method = "GET", requestBody = null) {
     ensureSession();
 
-    const path = apiPath.startsWith("/") ? apiPath : `${API_BASE}/${apiPath}`;
+    const path = apiPath.startsWith("/") ? apiPath : `${apiBase}/${apiPath}`;
     const base = baseUri.to_string().replace(/\/$/, "");
     const requestUrl = GLib.Uri.parse(`${base}${path}`, GLib.UriFlags.NONE);
     console.debug(`podman api request ${method} ${requestUrl.to_string()}`);
