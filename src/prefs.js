@@ -4,6 +4,11 @@ import Gtk from "gi://Gtk";
 
 import {ExtensionPreferences, gettext as _} from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
+import {
+    loadConnections,
+    saveConnections
+} from "./modules/connections.js";
+
 export default class ContainersPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         window._settings = this.getSettings();
@@ -56,6 +61,119 @@ export default class ContainersPreferences extends ExtensionPreferences {
         });
         behaviourGroup.add(terminalRow);
         window._settings.bind("terminal", terminalRow, "text", Gio.SettingsBindFlags.DEFAULT);
+
+        this._fillConnectionsPage(window);
+    }
+
+    /**
+     * A dedicated page for managing podman connections - the user socket,
+     * the root socket, podman machines or any forwarded endpoint - and for
+     * picking the active one.
+     * @param {Adw.PreferencesWindow} window - the preferences window
+     */
+    _fillConnectionsPage(window) {
+        const settings = window._settings;
+
+        const page = new Adw.PreferencesPage({
+            title: _("Connections"),
+            icon_name: "network-wired-symbolic",
+        });
+        window.add(page);
+
+        const activeGroup = new Adw.PreferencesGroup({
+            title: _("Active Connection"),
+            description: _("The podman endpoint the extension talks to"),
+        });
+        page.add(activeGroup);
+
+        const activeModel = new Gtk.StringList({strings: []});
+        const activeCombo = new Adw.ComboRow({
+            title: _("Connection"),
+            model: activeModel,
+        });
+        activeGroup.add(activeCombo);
+
+        const listGroup = new Adw.PreferencesGroup({
+            title: _("Configured Connections"),
+            description: _("Endpoints such as unix:///run/podman/podman.sock for the root socket, or tcp://host:port for a podman machine. An empty list falls back to the built-in user and root sockets"),
+        });
+        page.add(listGroup);
+
+        const addGroup = new Adw.PreferencesGroup({
+            title: _("Add Connection"),
+        });
+        page.add(addGroup);
+
+        let connectionRows = [];
+
+        const renderConnections = () => {
+            connectionRows.forEach(row => listGroup.remove(row));
+            connectionRows = loadConnections(settings).map(connection => {
+                const row = new Adw.ActionRow({
+                    title: connection.name,
+                    subtitle: connection.uri,
+                });
+                const removeButton = new Gtk.Button({
+                    icon_name: "user-trash-symbolic",
+                    valign: Gtk.Align.CENTER,
+                    tooltip_text: _("Remove connection"),
+                });
+                removeButton.connect("clicked", () => {
+                    const remaining = loadConnections(settings).filter(
+                        c => c.name !== connection.name || c.uri !== connection.uri);
+                    saveConnections(settings, remaining);
+                });
+                row.add_suffix(removeButton);
+                listGroup.add(row);
+                return row;
+            });
+
+            const connections = loadConnections(settings);
+            activeModel.splice(0, activeModel.get_n_items(),
+                connections.map(c => c.name));
+            const activeIndex = Math.max(
+                connections.findIndex(c => c.name === settings.get_string("podman-connection")), 0);
+            if (activeCombo.get_selected() !== activeIndex) {
+                activeCombo.set_selected(activeIndex);
+            }
+        };
+
+        activeCombo.connect("notify::selected-item", () => {
+            const selected = activeCombo.get_selected_item();
+            if (selected && selected.get_string() !== settings.get_string("podman-connection")) {
+                settings.set_string("podman-connection", selected.get_string());
+            }
+        });
+
+        const nameRow = new Adw.EntryRow({
+            title: _("New connection name"),
+        });
+        addGroup.add(nameRow);
+        const uriRow = new Adw.EntryRow({
+            title: _("New connection uri (unix:///path/to.sock, tcp://host:port)"),
+            show_apply_button: true, // apply acts as the add button
+        });
+        uriRow.connect("apply", () => {
+            const name = nameRow.get_text().trim();
+            const uri = uriRow.get_text().trim();
+            if (name === "" || uri === "") {
+                return;
+            }
+            const connections = loadConnections(settings);
+            if (connections.some(c => c.name === name)) {
+                uriRow.add_css_class("error");
+                return;
+            }
+            uriRow.remove_css_class("error");
+            saveConnections(settings, [...connections, {name, uri}]);
+            nameRow.set_text("");
+            uriRow.set_text("");
+        });
+        addGroup.add(uriRow);
+
+        renderConnections();
+        settings.connect("changed::podman-connections", renderConnections);
+        settings.connect("changed::podman-connection", renderConnections);
     }
 }
 

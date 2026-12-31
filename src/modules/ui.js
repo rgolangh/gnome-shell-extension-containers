@@ -17,9 +17,9 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     constructor(container, settings) {
         super(container.Names[0]);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({ text: container.Image });
+        const label = new St.Label({text: container.Image});
         label.add_style_class_name("container-name-label");
-        const actions = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false, style_class: "container-action-bar" });
+        const actions = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: "container-action-bar"});
         actions.actor.set_x_expand(true);
         actions.actor.set_x_align(Clutter.ActorAlign.END);
         // this.insert_child_at_index(actions, 2);
@@ -112,6 +112,14 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     }
 }
 
+/**
+ * Copy the given text to the system clipboard
+ * @param {string} text - the text to copy
+ */
+function setClipboard(text) {
+    St.get_clipboard().set_text(St.ClipboardType.CLIPBOARD, text);
+}
+
 export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     static {
         GObject.registerClass(this);
@@ -120,9 +128,9 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     constructor(pod) {
         super(pod.Name);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({ text: pod.Name });
+        const label = new St.Label({text: pod.Name});
         label.add_style_class_name("container-name-label");
-        const actions = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false, style_class: "container-action-bar" });
+        const actions = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: "container-action-bar"});
         actions.actor.set_x_expand(true);
         actions.actor.set_x_align(Clutter.ActorAlign.END);
         // this.insert_child_at_index(actions, 2);
@@ -130,13 +138,13 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
 
         const startBtn = createActionButton(() =>
             pod.start(),
-            "media-playback-start-symbolic");
+        "media-playback-start-symbolic");
         const stopBtn = createActionButton(() =>
             pod.stop(),
-            "media-playback-stop-symbolic");
+        "media-playback-stop-symbolic");
         const restartBtn = createActionButton(() =>
             pod.restart(),
-            "system-reboot-symbolic");
+        "system-reboot-symbolic");
         const pauseBtn = createActionButton(
             () => {
                 if (pod.Status === "running") {
@@ -196,7 +204,7 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
             data.push(`Labels: \n\t${Object.entries(pod.Labels).join("\n\t")}`);
         }
         if (Object.keys(pod.Containers).length > 0) {
-            data.push(`Containers: \n\t${pod.Containers.map(c => c.Names + " " + c.Status).join("\n\t")}`);
+            data.push(`Containers: \n\t${pod.Containers.map(c => `${c.Names} ${c.Status}`).join("\n\t")}`);
         }
         const info = new PopupMenu.PopupMenuItem(data.join("\n"));
         info.add_style_class_name("container-info");
@@ -212,13 +220,21 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
     }
 }
 
+/**
+ * Format a byte count into a human readable string
+ * @param {number} bytes - the byte count to format
+ * @param {number} decimals - the number of decimals to keep
+ * @returns {string} the formatted size
+ */
 function formatBytes(bytes, decimals = 2) {
-    if (bytes === 0) return '0 Bytes';
+    if (bytes === 0) {
+        return "0 Bytes";
+    }
     const k = 1024;
     const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'];
+    const sizes = ["Bytes", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }
 
 export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
@@ -226,15 +242,15 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(image, settings) {
+    constructor(image, _settings) {
         super(image.RepoTags[0]);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({ text: image.RepoTags[0] });
+        const label = new St.Label({text: image.RepoTags[0]});
         label.add_style_class_name("container-name-label");
         const actions = new PopupMenu.PopupBaseMenuItem({
             reactive: false,
             can_focus: false,
-            style_class: "container-action-bar"
+            style_class: "container-action-bar",
         });
         actions.actor.set_x_expand(true);
         actions.actor.set_x_align(Clutter.ActorAlign.END);
@@ -249,7 +265,7 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         let data = [];
         data.push(`Size: ${formatBytes(image.Size)}`);
         data.push(`Containers: ${image.Containers}`);
-        if (image.Lables != null) {
+        if (image.Labels !== null) {
             data.push(image.Labels);
         }
         if (image.RepoTags.length > 0) {
@@ -267,12 +283,12 @@ export class VolumeSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(volume, settings) {
+    constructor(volume, _settings) {
         super(volume.Name);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({ text: volume.Name });
+        const label = new St.Label({text: volume.Name});
         label.add_style_class_name("container-name-label");
-        const actions = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false, style_class: "container-action-bar" });
+        const actions = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: "container-action-bar"});
         actions.actor.set_x_expand(true);
         actions.actor.set_x_align(Clutter.ActorAlign.END);
         // this.insert_child_at_index(actions, 2);
@@ -300,12 +316,12 @@ export class NetworkSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(network, settings) {
+    constructor(network, _settings) {
         super(network.name);
         this.menu.box.add_style_class_name("container-menu-item");
-        const label = new St.Label({ text: network.name });
+        const label = new St.Label({text: network.name});
         label.add_style_class_name("container-name-label");
-        const actions = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false, style_class: "container-action-bar" });
+        const actions = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: "container-action-bar"});
         actions.actor.set_x_expand(true);
         actions.actor.set_x_align(Clutter.ActorAlign.END);
         // this.insert_child_at_index(actions, 2);
@@ -368,7 +384,7 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this.addButton({
             action: () => {
                 this.close();
-                removeFunc()
+                removeFunc();
             },
             label: "Remove",
         });
@@ -382,6 +398,6 @@ class RemoveDialog extends ModalDialog.ModalDialog {
  * @returns {St.icon} new icon
  */
 function createIcon(name, styleClass) {
-    return new St.Icon({ icon_name: name, style_class: `${styleClass} popup-menu-icon` });
+    return new St.Icon({icon_name: name, style_class: `${styleClass} popup-menu-icon`});
 }
 

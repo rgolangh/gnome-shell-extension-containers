@@ -78,6 +78,63 @@ Alternatively, enable it via Extensions -> Toggle 'Containers'.
     - size
     - status
 
+## Connections 🔌
+
+The extension talks to podman through its REST API, so it can manage any podman
+instance you can reach - not just the default user session. The panel menu
+shows the active connection and lets you switch between the configured ones
+on the fly; the Preferences > Connections page manages them.
+
+Out of the box there are two built-in connections:
+
+- __*user*__ - `unix:///var/run/user/$UID/podman/podman.sock`, the
+  `podman.socket` user service (the menu offers to activate it when missing)
+- __*root*__ - `unix:///run/podman/podman.sock`, the system `podman.socket`
+  unit for rootful containers
+
+Additional connections are configured as `{"name": "...", "uri": "..."}`
+entries under the `podman-connections` gsettings key. Supported uri schemes:
+
+| scheme | notes |
+| ------ | ----- |
+| __*unix://<path>*__ | any local socket, user or root |
+| __*tcp://host:port*__ | a podman machine or a remote podman service |
+| __*http(s)://host:port*__ | same as tcp, with a full URL |
+
+Terminal actions (`Show Logs`, `Open Shell`, `Watch Top`, `Watch Statistics`)
+run `podman --url <active connection>` so they always operate on the same
+containers you see in the menu.
+
+### Working with rootful containers
+
+The root socket is owned by root, so a user session cannot connect to it out
+of the box. Either expose it to your user, for example with a systemd socket
+override:
+
+```bash
+systemctl edit podman.socket
+```
+
+```ini
+[Socket]
+SocketGroup=podman
+SocketMode=0660
+```
+
+```bash
+sudo groupadd podman    # if missing
+sudo usermod -aG podman $USER
+sudo systemctl enable --now podman.socket
+```
+
+or forward it over ssh to a plain tcp endpoint and configure that instead:
+
+```bash
+ssh -N -L 8080:/run/podman/podman.sock root@remotehost
+```
+
+Then add a connection such as `{"name": "remote-root", "uri": "tcp://localhost:8080"}`.
+
 ## Development / Contributing 🤝
 
 To contribute to the development of this extension:
