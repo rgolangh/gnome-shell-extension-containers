@@ -10,7 +10,7 @@
     </key>
 
     <key name="terminal" type="s">
-      <default>"gnome-terminal --"</default>
+      <default>"ptyxis --"</default>
       <description>The terminal program and arguments to use for running commands such as shell, logs, stats, and watch</description>
    </key>
 

@@ -58,8 +58,8 @@ Alternatively, enable it via Extensions -> Toggle 'Containers'.
   Tested values:
   | value | notes |
   | ----- | ----- |
-  |__*gnome-terminal --*__| default terminal program for all gnome version till 46, inclusive |
-  |__*ptyxis --*__| default terminal program for gnome version from 47 onward |
+  |__*ptyxis --*__| default on current Fedora and GNOME 47 onward |
+  |__*gnome-terminal --*__| alternative for older GNOME versions (through 46) |
   |__*kitty*__| no extra arguments needed |
   |__*flatpak run app.studiodev.Ptyxis --*__| Some flatpak environments doesn't have podman on the path |
   |__*flatpak run com.gexperts.Tilix -e*__| Some flatpak environments doesn't have podman on the path |
