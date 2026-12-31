@@ -20,7 +20,6 @@ export var podmanVersion;
  * Entities reported with anything else are ignored - a real podman always
  * satisfies this, and it keeps hostile endpoint data from flowing into
  * command lines and request paths.
- *
  * @param {string} id - an entity id as reported by the api
  * @returns {boolean} true when the id is a plausible podman id
  */

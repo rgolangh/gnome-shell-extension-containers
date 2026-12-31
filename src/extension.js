@@ -1,6 +1,5 @@
 "use strict";
 
-import Clutter from "gi://Clutter";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import St from "gi://St";
 import Gio from "gi://Gio";
@@ -88,7 +87,9 @@ export default class ContainersExtension extends Extension {
         prefs.connect("activate", () => this.openPreferences());
         this.menu.addMenuItem(prefs);
 
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._addConnectionMenu();
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const connection = getActiveConnection(this._settings);
         if (!isConnectionAvailable(connection)) {
@@ -112,7 +113,6 @@ export default class ContainersExtension extends Extension {
         this.entitiesButtonSections = new PopupMenu.PopupMenuSection();
         this.entitiesButtonSections.actor.add_style_class_name("entities-buttons");
         this.entitiesSection = new PopupMenu.PopupMenuSection();
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addMenuItem(this.entitiesButtonSections);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this.menu.addMenuItem(this.entitiesSection);
@@ -129,20 +129,37 @@ export default class ContainersExtension extends Extension {
      */
     _addConnectionMenu() {
         const active = getActiveConnection(this._settings);
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem(`Connection: ${active.name}`));
+        const row = new PopupMenu.PopupBaseMenuItem({
+            reactive: false,
+            can_focus: false,
+            style_class: "connection-switcher",
+        });
+        row.actor.add_child(new St.Label({
+            text: "Podman",
+            style_class: "connection-switcher-label",
+        }));
+        const buttons = new St.BoxLayout({
+            style_class: "connection-switcher-buttons",
+            x_expand: true,
+        });
         loadConnections(this._settings).forEach(connection => {
-            const item = new PopupMenu.PopupMenuItem(connection.name);
+            const button = new St.Button({
+                label: connection.name,
+                style_class: "button connection-button",
+                can_focus: true,
+            });
             if (connection.name === active.name) {
-                item.setOrnament(PopupMenu.Ornament.DOT);
+                button.add_style_pseudo_class("selected");
             }
-            item.connect("activate", () => {
+            button.connect("clicked", () => {
                 if (connection.name !== active.name) {
                     this._settings.set_string("podman-connection", connection.name);
                 }
             });
-            this.menu.addMenuItem(item);
+            buttons.add_child(button);
         });
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        row.actor.add_child(buttons);
+        this.menu.addMenuItem(row);
     }
 
     async renderContainersMenu() {
@@ -281,61 +298,38 @@ export default class ContainersExtension extends Extension {
     }
 
     async addRadioButtonsToMenu() {
-        this.entitiesButtonSections.addMenuItem(new PopupMenu.PopupMenuItem(""));
         this._radioItems = [];
+        this._tabBox = new St.BoxLayout({
+            style_class: "entity-tabs",
+            x_expand: true,
+        });
+        this.entitiesButtonSections.box.add_child(this._tabBox);
         const radioOptions = ["Containers", "Pods", "Images", "Volumes", "Networks"];
         radioOptions.forEach(option => {
-            let button = new St.Button({
-                label: `${option}`,
-                style_class: "popup-menu-item",
+            const button = new St.Button({
+                label: option,
+                style_class: "button entity-tab-button",
+                can_focus: true,
+                x_expand: true,
             });
-
-            this.entitiesButtonSections.box.get_children().at(0).insert_child_at_index(button, -1);
+            button.connect("clicked", () => this.onRadioOptionSelected(option));
             this._radioItems.push(button);
-
-            if (option === this._activeRadioChoice) {
-                button.checked = true;
-                button.set_style("background-color: -st-accent-color;");
-            } else {
-                button.checked = false;
-            }
-
-            button.connect("event", (_, event) => {
-                if (event.type() === Clutter.EventType.BUTTON_RELEASE) {
-                    this.onRadioOptionSelected(option);
-                    return false;
-                }
-                return Clutter.EVENT_PROPOGATE;
-            });
-            button.connect("notify::checked", () => {
-                if (button.get_checked()) {
-                    button.set_style("background-color: -st-accent-color;");
-                } else {
-                    button.set_style("popup-menu-item");
-                }
-            });
+            this._tabBox.add_child(button);
         });
         await this.onRadioOptionSelected("Containers");
     }
 
     async onRadioOptionSelected(selectedOption) {
-        console.log(`activerRadio choice ${this._activeRadioChoice}`);
-        console.log(`selected option ${selectedOption}`);
-
-        // if (this._activeRadioChoice === selectedOption) {
-        //   return;
-        // }
         this._activeRadioChoice = selectedOption;
 
         this._radioItems.forEach(button => {
             if (button.label === selectedOption) {
-                button.checked = true;
+                button.add_style_pseudo_class("selected");
             } else {
-                button.checked = false;
+                button.remove_style_pseudo_class("selected");
             }
         });
 
-        console.log(`Radio option selected: ${selectedOption}`);
         switch (selectedOption) {
             case "Containers":
                 await this.renderContainersMenu();
@@ -358,4 +352,3 @@ export default class ContainersExtension extends Extension {
         }
     }
 }
-

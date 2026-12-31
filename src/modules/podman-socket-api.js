@@ -19,7 +19,6 @@ let apiBase = DEFAULT_API_BASE;
 /**
  * Point the client at the given libpod api version, for example the
  * server's advertised minimum.
- *
  * @param {string} version - the libpod api version to use
  */
 export function setApiVersion(version) {
