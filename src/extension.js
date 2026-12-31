@@ -27,6 +27,8 @@ export default class ContainersExtension extends Extension {
         this._settings = this.getSettings();
         this._menuRenderId = 0;
         this._entityRenderId = 0;
+        this._openEntitySubmenus = new Set();
+        this._pendingEntityRefresh = false;
 
         this._indicator.menu.box.add_style_class_name("containers-extension-menu");
         const hbox = new St.BoxLayout({style_class: "panel-status-menu-box"});
@@ -61,6 +63,8 @@ export default class ContainersExtension extends Extension {
         console.log("disabling containers extension");
         this._menuRenderId++;
         this._entityRenderId++;
+        this._openEntitySubmenus.clear();
+        this._pendingEntityRefresh = false;
         if (this._connectionChangedId) {
             this._settings?.disconnect(this._connectionChangedId);
             this._connectionChangedId = null;
@@ -80,7 +84,11 @@ export default class ContainersExtension extends Extension {
         }
         this.podmanListenCmd = await Podman.newEventsProcess(_containerEvent => {
             if (this.menu?.isOpen && this._activeRadioChoice) {
-                this.onRadioOptionSelected(this._activeRadioChoice);
+                if (this._openEntitySubmenus.size > 0) {
+                    this._pendingEntityRefresh = true;
+                } else {
+                    this.onRadioOptionSelected(this._activeRadioChoice);
+                }
             }
         });
     }
@@ -111,6 +119,8 @@ export default class ContainersExtension extends Extension {
     async _renderMenu() {
         const renderId = ++this._menuRenderId;
         this._entityRenderId++;
+        this._openEntitySubmenus.clear();
+        this._pendingEntityRefresh = false;
         this.menu.removeAll();
         const prefs = new PopupMenu.PopupMenuItem("Preferences");
         prefs.connect("activate", () => this.openPreferences());
@@ -210,8 +220,31 @@ export default class ContainersExtension extends Extension {
         return renderId === this._entityRenderId && this._activeRadioChoice === entity;
     }
 
-    async renderContainersMenu(renderId) {
+    _resetEntityItems() {
+        this._openEntitySubmenus.clear();
+        this._pendingEntityRefresh = false;
         this.entitiesSection.removeAll();
+    }
+
+    _addEntityMenuItem(item) {
+        if (item.menu) {
+            item.menu.connect("open-state-changed", (_menu, isOpen) => {
+                if (isOpen) {
+                    this._openEntitySubmenus.add(item);
+                    return;
+                }
+                this._openEntitySubmenus.delete(item);
+                if (this._pendingEntityRefresh && this._openEntitySubmenus.size === 0 && this.menu?.isOpen) {
+                    this._pendingEntityRefresh = false;
+                    this.onRadioOptionSelected(this._activeRadioChoice);
+                }
+            });
+        }
+        this.entitiesSection.addMenuItem(item);
+    }
+
+    async renderContainersMenu(renderId) {
+        this._resetEntityItems();
         const pruneContainers = new PopupMenu.PopupMenuItem("Prune Containers");
         pruneContainers.connect("activate",
             () => Podman.spawnCommandline(Podman.podmanCmd("container prune -f")));
@@ -229,7 +262,7 @@ export default class ContainersExtension extends Extension {
             }
             if (containers.length > 0) {
                 containers.forEach(container => {
-                    this.entitiesSection.addMenuItem(new ContainerSubMenuItem(container, {extraInfo: this._settings.get_boolean("extra-info")}));
+                    this._addEntityMenuItem(new ContainerSubMenuItem(container, {extraInfo: this._settings.get_boolean("extra-info")}));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No containers found"));
@@ -246,7 +279,7 @@ export default class ContainersExtension extends Extension {
     }
 
     async renderPodsMenu(renderId) {
-        this.entitiesSection.removeAll();
+        this._resetEntityItems();
         try {
             const podResponse = await PodmanApi.request("pods/json");
             if (!this._isCurrentEntityRender(renderId, "Pods")) {
@@ -260,7 +293,7 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring pod with unexpected id ${p.Id}`);
                         return;
                     }
-                    this.entitiesSection.addMenuItem(
+                    this._addEntityMenuItem(
                         new PodSubMenuItem(new Podman.Pod(p, this._settings)));
                 });
             } else {
@@ -279,7 +312,7 @@ export default class ContainersExtension extends Extension {
     }
 
     async renderImagesMenu(renderId) {
-        this.entitiesSection.removeAll();
+        this._resetEntityItems();
         const pruneImages = new PopupMenu.PopupMenuItem("Prune Images");
         pruneImages.connect("activate",
             () => PodmanApi.request("images/prune", "POST"));
@@ -302,7 +335,7 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring image with unexpected id ${image.Id}`);
                         return;
                     }
-                    this.entitiesSection.addMenuItem(new ImageSubMenuItem(image, this._settings));
+                    this._addEntityMenuItem(new ImageSubMenuItem(image, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No images found"));
@@ -319,7 +352,7 @@ export default class ContainersExtension extends Extension {
     }
 
     async renderVolumesMenu(renderId) {
-        this.entitiesSection.removeAll();
+        this._resetEntityItems();
         try {
             const volumeResponse = await PodmanApi.request("volumes/json");
             if (!this._isCurrentEntityRender(renderId, "Volumes")) {
@@ -333,7 +366,7 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring volume with unexpected name ${volume.Name}`);
                         return;
                     }
-                    this.entitiesSection.addMenuItem(new VolumeSubMenuItem(volume, this._settings));
+                    this._addEntityMenuItem(new VolumeSubMenuItem(volume, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No volumes found"));
@@ -350,7 +383,7 @@ export default class ContainersExtension extends Extension {
     }
 
     async renderNetworksMenu(renderId) {
-        this.entitiesSection.removeAll();
+        this._resetEntityItems();
         try {
             const networkResponse = await PodmanApi.request("networks/json");
             if (!this._isCurrentEntityRender(renderId, "Networks")) {
@@ -364,7 +397,7 @@ export default class ContainersExtension extends Extension {
                         console.warn(`ignoring network with unexpected id ${network.id}`);
                         return;
                     }
-                    this.entitiesSection.addMenuItem(new NetworkSubMenuItem(network, this._settings));
+                    this._addEntityMenuItem(new NetworkSubMenuItem(network, this._settings));
                 });
             } else {
                 this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem("No networks found"));
