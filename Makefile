@@ -24,6 +24,9 @@ enable:
 	gnome-extensions enable containers@royg
 
 debug:
+	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell
+
+debug-headless:
 	G_MESSAGES_DEBUG="GNOME Shell" dbus-run-session -- gnome-shell --headless --virtual-monitor 1920x1080
 
 lint:
@@ -33,5 +36,5 @@ all: \
 	install \
 	enable
 
-.PHONY: tarbal build debug enable install all lint
+.PHONY: tarbal build debug debug-headless enable install all lint
 
