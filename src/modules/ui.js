@@ -95,7 +95,7 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
                 `Image: ${container.Image}`,
                 `Created: ${container.Created}`,
                 `Command: ${container.Command?.join(" ")}`,
-                `Lables: \n\t${Object.entries(container.Labels).join("\n\t")}`,
+                `Labels: \n\t${container.Labels ? Object.entries(container.Labels).join("\n\t") : "n/a"}`,
             ].join("\n"));
             info.add_style_class_name("container-info");
             this.menu.addMenuItem(info);
