@@ -40,8 +40,9 @@ export function setSettings(extensionSettings) {
 
 /**
  * Create a Soup session bound to the given connection uri. Unix sockets are
- * dialed through a Gio.UnixSocketAddress, anything else (http, https, tcp)
- * is dialed directly - useful for podman machines and ssh port-forwards.
+ * dialed through a Gio.UnixSocketAddress, http/https endpoints (a podman
+ * machine, an ssh-forwarded socket, any reachable podman service) are
+ * dialed directly.
  * @param {object} connection - connection {name, uri}
  */
 function createSession(connection) {
@@ -53,10 +54,8 @@ function createSession(connection) {
         });
         baseUri = GLib.Uri.parse("http://localhost", GLib.UriFlags.NONE);
     } else {
-        // podman machine and other remotes use tcp://host:port
-        const httpUri = connection.uri.replace(/^tcp:\/\//, "http://");
         session = new Soup.Session({"user-agent": USER_AGENT});
-        baseUri = GLib.Uri.parse(httpUri, GLib.UriFlags.NONE);
+        baseUri = GLib.Uri.parse(connection.uri, GLib.UriFlags.NONE);
     }
     boundConnection = connection;
 }

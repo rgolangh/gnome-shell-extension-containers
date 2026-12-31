@@ -98,8 +98,8 @@ entries under the `podman-connections` gsettings key. Supported uri schemes:
 | scheme | notes |
 | ------ | ----- |
 | __*unix://<path>*__ | any local socket, user or root |
-| __*tcp://host:port*__ | a podman machine or a remote podman service |
-| __*http(s)://host:port*__ | same as tcp, with a full URL |
+| __*https://host:port*__ | a podman machine or a remote podman service, with TLS |
+| __*http://host:port*__ | same, but cleartext - only for loopback ssh-forwarded sockets |
 
 Terminal actions (`Show Logs`, `Open Shell`, `Watch Top`, `Watch Statistics`)
 run `podman --url <active connection>` so they always operate on the same
@@ -127,13 +127,21 @@ sudo usermod -aG podman $USER
 sudo systemctl enable --now podman.socket
 ```
 
-or forward it over ssh to a plain tcp endpoint and configure that instead:
+or forward it over ssh into a local unix socket, and configure that instead.
+A unix-socket forward is created owned by you with mode 0600 - unlike a
+`-L 8080:...` tcp forward, which every local user and process could connect
+to and drive the root podman API through:
 
 ```bash
-ssh -N -L 8080:/run/podman/podman.sock root@remotehost
+ssh -N -L /run/user/$UID/podman-root.sock:/run/podman/podman.sock root@remotehost
 ```
 
-Then add a connection such as `{"name": "remote-root", "uri": "tcp://localhost:8080"}`.
+Then add a connection such as
+`{"name": "remote-root", "uri": "unix:///run/user/1000/podman-root.sock"}`.
+
+Note that anyone who can connect to the root podman socket - locally or
+forwarded - can become root through privileged containers, so only forward
+it to machines and accounts you trust.
 
 ## Development / Contributing 🤝
 
