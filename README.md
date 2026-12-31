@@ -68,7 +68,7 @@ Alternatively, enable it via Extensions -> Toggle 'Containers'.
   There is a system wide gsettings `org.gnome.desktop.default-applications.terminal exec` but depending on the value different args are needed, as seen from above.
 
 - __*pod-list-sort-by*__
-  Sort the pod list by one of the builtin fields:
+  Sort the container list by one of the builtin fields:
     - command
     - created
     - id

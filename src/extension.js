@@ -6,7 +6,7 @@ import Gio from "gi://Gio";
 import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import {Extension} from "resource:///org/gnome/shell/extensions/extension.js";
-import {ContainerSubMenuItem, PodSubMenuItem, ImageSubMenuItem, VolumeSubMenuItem, NetworkSubMenuItem} from "./modules/ui.js";
+import {ContainerSubMenuItem, PodSubMenuItem, ImageSubMenuItem, VolumeSubMenuItem, NetworkSubMenuItem, ConfirmationDialog} from "./modules/ui.js";
 import * as Podman from "./modules/podman.js";
 import * as PodmanApi from "./modules/podman-socket-api.js";
 import {
@@ -27,6 +27,7 @@ export default class ContainersExtension extends Extension {
         this._settings = this.getSettings();
         this._menuRenderId = 0;
         this._entityRenderId = 0;
+        this._podmanReady = false;
         this._openEntitySubmenus = new Set();
         this._pendingEntityRefresh = false;
 
@@ -48,7 +49,7 @@ export default class ContainersExtension extends Extension {
             }
         });
         this._connectionChangedId = this._settings.connect("changed::podman-connection",
-            () => this._onConnectionChanged());
+            () => this._onConnectionChanged().catch(e => console.error(`Connection switch failed: ${e.message}`)));
         this._connectionsChangedId = this._settings.connect("changed::podman-connections",
             () => this._renderMenu());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
@@ -63,6 +64,7 @@ export default class ContainersExtension extends Extension {
         console.log("disabling containers extension");
         this._menuRenderId++;
         this._entityRenderId++;
+        this._podmanReady = false;
         this._openEntitySubmenus.clear();
         this._pendingEntityRefresh = false;
         if (this._connectionChangedId) {
@@ -79,7 +81,7 @@ export default class ContainersExtension extends Extension {
     }
 
     async _sync() {
-        if (this.podmanListenCmd) {
+        if (!this._podmanReady || !this.menu?.isOpen || this.podmanListenCmd) {
             return;
         }
         this.podmanListenCmd = await Podman.newEventsProcess(_containerEvent => {
@@ -119,6 +121,7 @@ export default class ContainersExtension extends Extension {
     async _renderMenu() {
         const renderId = ++this._menuRenderId;
         this._entityRenderId++;
+        this._podmanReady = false;
         this._openEntitySubmenus.clear();
         this._pendingEntityRefresh = false;
         this.menu.removeAll();
@@ -163,6 +166,7 @@ export default class ContainersExtension extends Extension {
         if (renderId !== this._menuRenderId) {
             return;
         }
+        this._podmanReady = true;
 
         this.entitiesButtonSections = new PopupMenu.PopupMenuSection();
         this.entitiesButtonSections.actor.add_style_class_name("entities-buttons");
@@ -247,11 +251,17 @@ export default class ContainersExtension extends Extension {
         this._resetEntityItems();
         const pruneContainers = new PopupMenu.PopupMenuItem("Prune Containers");
         pruneContainers.connect("activate",
-            () => Podman.spawnCommandline(Podman.podmanCmd("container prune -f")));
+            () => new ConfirmationDialog(
+                "Prune containers?",
+                "This removes all stopped containers and cannot be undone.",
+                "Prune",
+                () => Podman.spawnCommandline(Podman.podmanCmd("container prune -f"))
+            ).open(1, true));
         this.entitiesSection.addMenuItem(pruneContainers);
         const newContainer = new PopupMenu.PopupMenuItem("New Fedora rawhide Container");
         newContainer.connect("activate",
-            () => Podman.spawnCommandline(Podman.podmanCmd("run -di registry.fedoraproject.org/fedora-minimal:rawhide /bin/bash")));
+            () => Podman.spawnCommandline(Podman.podmanCmd("run -di registry.fedoraproject.org/fedora-minimal:rawhide /bin/bash"))
+                .catch(e => Main.notify("Error creating container", e.message)));
         this.entitiesSection.addMenuItem(newContainer);
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
@@ -315,7 +325,12 @@ export default class ContainersExtension extends Extension {
         this._resetEntityItems();
         const pruneImages = new PopupMenu.PopupMenuItem("Prune Images");
         pruneImages.connect("activate",
-            () => PodmanApi.request("images/prune", "POST"));
+            () => new ConfirmationDialog(
+                "Prune images?",
+                "This removes dangling images and cannot be undone.",
+                "Prune",
+                () => PodmanApi.request("images/prune", "POST")
+            ).open(1, true));
         this.entitiesSection.addMenuItem(pruneImages);
         this.entitiesSection.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 

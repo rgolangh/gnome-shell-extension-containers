@@ -3,6 +3,7 @@
 import St from "gi://St";
 import Clutter from "gi://Clutter";
 import GObject from "gi://GObject";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as Dialog from "resource:///org/gnome/shell/ui/dialog.js";
 import * as ModalDialog from "resource:///org/gnome/shell/ui/modalDialog.js";
@@ -373,16 +374,16 @@ function createActionButton(command, iconName) {
     return btn;
 }
 
-class RemoveDialog extends ModalDialog.ModalDialog {
+export class ConfirmationDialog extends ModalDialog.ModalDialog {
     static {
         GObject.registerClass(this);
     }
 
-    constructor(entityType, entityName, removeFunc) {
+    constructor(title, description, confirmLabel, action) {
         super();
         const content = new Dialog.MessageDialogContent({
-            title: `Remove ${entityType}`,
-            description: `Are you sure you want to remove ${entityType} ${entityName}?`,
+            title,
+            description,
         });
         this.contentLayout.add_child(content);
         this.addButton({
@@ -393,10 +394,28 @@ class RemoveDialog extends ModalDialog.ModalDialog {
         this.addButton({
             action: () => {
                 this.close();
-                removeFunc();
+                Promise.resolve().then(action).catch(e => {
+                    Main.notify("Podman action failed", e.message);
+                    console.error(`Podman action failed: ${e.message}`);
+                });
             },
-            label: "Remove",
+            label: confirmLabel,
         });
+    }
+}
+
+class RemoveDialog extends ConfirmationDialog {
+    static {
+        GObject.registerClass(this);
+    }
+
+    constructor(entityType, entityName, removeFunc) {
+        super(
+            `Remove ${entityType}`,
+            `Are you sure you want to remove ${entityType} ${entityName}?`,
+            "Remove",
+            removeFunc
+        );
     }
 }
 

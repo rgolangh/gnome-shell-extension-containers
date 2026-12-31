@@ -13,7 +13,7 @@ const TERM_CLOSE_ON_EXIT = false;
 Gio._promisify(Gio.Subprocess.prototype,
     "communicate_utf8_async", "communicate_utf8_finish");
 
-export var podmanVersion;
+let podmanVersion;
 let discoveringPodmanVersion = null;
 let initializedConnection = null;
 let connectionGeneration = 0;
@@ -103,7 +103,39 @@ export async function getContainers(settings) {
         let c = new Container(e, settings);
         containers.push(c);
     });
-    return containers;
+    return sortContainers(containers, settings.get_string("pod-list-sort-by"));
+}
+
+/**
+ * Sort containers using the same fields exposed by the previous CLI view.
+ * @param {Container[]} containers - containers to sort
+ * @param {string} sortBy - the configured sort field
+ * @returns {Container[]} sorted containers
+ */
+function sortContainers(containers, sortBy) {
+    const timestamp = value => {
+        const parsed = value instanceof Date ? value.getTime() : Date.parse(value);
+        return Number.isNaN(parsed) ? 0 : parsed;
+    };
+    const fields = {
+        command: c => c.command,
+        created: c => timestamp(c.createdAt),
+        id: c => c.id,
+        image: c => c.image,
+        names: c => c.name,
+        runningfor: c => c.startedAt?.getTime() ?? timestamp(c.createdAt),
+        size: c => Number(c.Size) || 0,
+        status: c => c.status,
+    };
+    const getValue = fields[sortBy] ?? fields.created;
+    return containers.sort((a, b) => {
+        const left = getValue(a);
+        const right = getValue(b);
+        if (typeof left === "number" && typeof right === "number") {
+            return left - right;
+        }
+        return String(left ?? "").localeCompare(String(right ?? ""), undefined, {numeric: true, sensitivity: "base"});
+    });
 }
 
 class Container {
@@ -116,28 +148,36 @@ class Container {
         this.Id = jsonContainer.Id;
         this.State = jsonContainer.State;
         this.Status = jsonContainer.Status;
-        this.Created = jsonContainer.Created;
-        this.StartedAt = jsonContainer.StartedAt;
+        this.Created = typeof jsonContainer.Created === "number"
+            ? new Date(jsonContainer.Created * 1000) : jsonContainer.Created;
+        const startedAt = Number(jsonContainer.StartedAt);
+        this.startedAt = Number.isFinite(startedAt) && startedAt > 0
+            ? new Date(startedAt * 1000) : null;
         this.Image = jsonContainer.Image;
         this.Command = jsonContainer.Command;
         this.Entrypoint = jsonContainer.Entrypoint;
         this.Labels = jsonContainer.Labels ?? {};
         this.Ports = jsonContainer.Ports;
+        this.Size = jsonContainer.Size;
         // normalized fields used by details(), toString() and the menu
         this.name = jsonContainer.Names?.[0]?.replace(/^\//, "") ?? jsonContainer.Id;
         this.id = jsonContainer.Id;
         this.state = jsonContainer.State;
         this.status = jsonContainer.Status;
-        this.createdAt = jsonContainer.Created;
-        this.startedAt = jsonContainer.StartedAt > 0
-            ? new Date(jsonContainer.StartedAt * 1000) : null;
+        this.createdAt = this.Created;
         this.image = jsonContainer.Image;
         this.command = Array.isArray(jsonContainer.Command)
             ? jsonContainer.Command.join(" ") : jsonContainer.Command;
         this.entrypoint = Array.isArray(jsonContainer.Entrypoint)
             ? jsonContainer.Entrypoint.join(" ") : jsonContainer.Entrypoint ?? null;
         this.labels = jsonContainer.Labels;
-        this.ports = jsonContainer.Ports?.map(e => `host ${e.host_ip}:${e.host_port}/${e.protocol} -> pod ${e.container_port}`) ?? "n/a";
+        this.ports = jsonContainer.Ports?.map(e => {
+            const ip = e.host_ip ?? e.IP ?? "";
+            const hostPort = e.host_port ?? e.PublicPort;
+            const containerPort = e.container_port ?? e.PrivatePort;
+            const protocol = e.protocol ?? e.Type;
+            return `host ${ip}:${hostPort}/${protocol} -> pod ${containerPort}`;
+        }) ?? "n/a";
     }
 
     start() {
@@ -212,7 +252,7 @@ class Container {
 }
 
 /**
- * discoverPodmanVersion fetches the podman version from cli
+ * Fetch the podman version and accepted libpod API version from REST.
  * @param {number} generation - connection generation to avoid stale responses
  */
 async function discoverPodmanVersion(generation) {
@@ -221,7 +261,7 @@ async function discoverPodmanVersion(generation) {
         if (generation !== connectionGeneration) {
             return;
         }
-        podmanVersion = new Version(v.Version);
+        podmanVersion = v.Version;
 
         // some handlers (networks) reject the /v1.0.0 pin - use the
         // server's advertised minimum libpod version instead
@@ -232,60 +272,6 @@ async function discoverPodmanVersion(generation) {
     } catch (e) {
         console.error(e.message);
         throw new Error("Error getting podman version");
-    }
-}
-
-class Version {
-    constructor(v) {
-        const splits = v.split(".");
-        this.major = splits[0];
-        this.minor = splits[1];
-        this.preRelease = "";
-        if (splits.length > 2) {
-            let patchWithPreRlease = splits.slice(2).join(".").split("-");
-            this.patch = patchWithPreRlease[0];
-            if (patchWithPreRlease[1]) {
-                this.preRelease = patchWithPreRlease.slice(1).join("-");
-            }
-        }
-    }
-
-    newerOrEqualTo(v) {
-        return this.compare(new Version(v)) >= 0;
-    }
-
-    compare(other) {
-        if (this.major !== other.major) {
-            return Math.sign(this.major - other.major);
-        }
-        if (this.minor !== other.minor) {
-            return Math.sign(this.minor - other.minor);
-        }
-        if (this.patch !== other.patch) {
-            if (this.patch === null) {
-                return -1;
-            }
-            return this.patch.localeCompare(other.patch);
-        }
-        if (this.preRelease !== other.preRelease) {
-            if (this.preRelease === "") {
-                return 1;
-            }
-            if (other.preRelease === "") {
-                return -1;
-            }
-
-            return this.preRelease?.localeCompare(other.preRelease);
-        }
-        return 0;
-    }
-
-    toString() {
-        let v = `${this.major}.${this.minor}.${this.patch}`;
-        if (this.preRelease) {
-            v = `${v}.${this.preRelease}`;
-        }
-        return v;
     }
 }
 
@@ -440,27 +426,27 @@ export class Pod {
     }
 
     start() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}/start`, "POST");
+        runPodApiCommand(this, "start", () => PodmanApi.request(`pods/${podApiId(this.Id)}/start`, "POST"));
     }
 
     rm() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}`, "DELETE");
+        runPodApiCommand(this, "remove", () => PodmanApi.request(`pods/${podApiId(this.Id)}`, "DELETE"));
     }
 
     stop() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}/stop`, "POST");
+        runPodApiCommand(this, "stop", () => PodmanApi.request(`pods/${podApiId(this.Id)}/stop`, "POST"));
     }
 
     restart() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}/restart`, "POST");
+        runPodApiCommand(this, "restart", () => PodmanApi.request(`pods/${podApiId(this.Id)}/restart`, "POST"));
     }
 
     pause() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}/pause`, "POST");
+        runPodApiCommand(this, "pause", () => PodmanApi.request(`pods/${podApiId(this.Id)}/pause`, "POST"));
     }
 
     unpause() {
-        PodmanApi.request(`pods/${podApiId(this.Id)}/unpause`, "POST");
+        runPodApiCommand(this, "unpause", () => PodmanApi.request(`pods/${podApiId(this.Id)}/unpause`, "POST"));
     }
 
     logs() {
@@ -475,4 +461,19 @@ export class Pod {
     stats() {
         runCommandInTerminal(this.terminal, podmanCmd("pod stats"), this.Id, "");
     }
+}
+
+/**
+ * Run a pod action and surface API failures instead of leaving a rejected
+ * promise in the shell process.
+ * @param {Pod} pod - pod receiving the action
+ * @param {string} action - action description
+ * @param {Function} request - API request to run
+ */
+function runPodApiCommand(pod, action, request) {
+    Promise.resolve().then(request).catch(e => {
+        const error = `Error occurred when attempting to ${action} pod ${pod.Name}`;
+        Main.notify(error, e.message);
+        console.error(`${error}: ${e.message}`);
+    });
 }
