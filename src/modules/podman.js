@@ -190,6 +190,13 @@ async function discoverPodmanVersion() {
         let v = await PodmanApi.request("/version");
         podmanVersion = new Version(v.Version);
         console.debug("new version ", podmanVersion);
+
+        // some handlers (networks) reject the /v1.0.0 pin - use the
+        // server's advertised minimum libpod version instead
+        const engine = v.Components?.find(c => c.Name === "Podman Engine");
+        if (engine?.Details?.MinAPIVersion) {
+            PodmanApi.setApiVersion(engine.Details.MinAPIVersion);
+        }
     } catch (e) {
         console.error(e.message);
         throw new Error("Error getting podman version");
