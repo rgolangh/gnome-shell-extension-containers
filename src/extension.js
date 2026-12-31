@@ -34,7 +34,7 @@ export default class ContainersExtension extends Extension {
         this._indicator.menu.box.add_style_class_name("containers-extension-menu");
         const hbox = new St.BoxLayout({style_class: "panel-status-menu-box"});
         const ext = Extension.lookupByUUID("containers@royg");
-        const gicon = Gio.icon_new_for_string(`${ext.path}/podman-icon.png`);
+        const gicon = Gio.icon_new_for_string(`${ext.path}/podman-icon.svg`);
         const icon = new St.Icon({gicon, icon_size: "24"});
         this._indicator.add_child(icon);
         this._indicator.add_child(hbox);
