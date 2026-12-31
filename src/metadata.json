@@ -1,6 +1,6 @@
 {
   "name": "Containers",
-  "description": "Manage podman containers through a gnome-shell menu",
+  "description": "Manage Podman containers through a GNOME Shell menu and copy container details to the clipboard",
   "url": "https://github.com/rgolangh/gnome-shell-extension-containers",
   "uuid": "containers@royg",
   "shell-version": [

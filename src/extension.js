@@ -21,7 +21,6 @@ export default class ContainersExtension extends Extension {
      * enable is the entry point called by gnome-shell
      */
     async enable() {
-        console.log(`enabling ${this.uuid} extension`);
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
         this.menu = this._indicator.menu;
         this._settings = this.getSettings();
@@ -29,17 +28,17 @@ export default class ContainersExtension extends Extension {
         this._entityRenderId = 0;
         this._podmanReady = false;
         this._openEntitySubmenus = new Set();
+        this._entityMenuSignals = new Map();
         this._pendingEntityRefresh = false;
 
         this._indicator.menu.box.add_style_class_name("containers-extension-menu");
         const hbox = new St.BoxLayout({style_class: "panel-status-menu-box"});
-        const ext = Extension.lookupByUUID("containers@royg");
-        const gicon = Gio.icon_new_for_string(`${ext.path}/podman-icon.svg`);
+        const gicon = Gio.icon_new_for_string(`${this.path}/podman-icon.svg`);
         const icon = new St.Icon({gicon, icon_size: "24"});
         this._indicator.add_child(icon);
         this._indicator.add_child(hbox);
 
-        this._indicator.menu.connect("open-state-changed", () => {
+        this._menuOpenStateId = this._indicator.menu.connect("open-state-changed", () => {
             if (this.menu.isOpen) {
                 this._renderMenu()
                     .then(() => this._sync())
@@ -61,12 +60,15 @@ export default class ContainersExtension extends Extension {
      * disable is called when the main extension menu is closed
      */
     disable() {
-        console.log("disabling containers extension");
         this._menuRenderId++;
         this._entityRenderId++;
         this._podmanReady = false;
         this._openEntitySubmenus.clear();
         this._pendingEntityRefresh = false;
+        if (this._menuOpenStateId) {
+            this.menu?.disconnect(this._menuOpenStateId);
+            this._menuOpenStateId = null;
+        }
         if (this._connectionChangedId) {
             this._settings?.disconnect(this._connectionChangedId);
             this._connectionChangedId = null;
@@ -75,9 +77,13 @@ export default class ContainersExtension extends Extension {
             this._settings?.disconnect(this._connectionsChangedId);
             this._connectionsChangedId = null;
         }
+        this._destroyEntitySections();
         this._indicator?.destroy();
         this._indicator = null;
+        this.menu = null;
         this._settings = null;
+        this._openEntitySubmenus = null;
+        this._entityMenuSignals = null;
     }
 
     async _sync() {
@@ -118,12 +124,33 @@ export default class ContainersExtension extends Extension {
         }
     }
 
+    _disconnectEntityMenuSignals() {
+        for (const [menu, signalId] of this._entityMenuSignals) {
+            menu.disconnect(signalId);
+        }
+        this._entityMenuSignals.clear();
+    }
+
+    _destroyEntitySections() {
+        this._disconnectEntityMenuSignals();
+        this._openEntitySubmenus?.clear();
+        this._pendingEntityRefresh = false;
+        this._radioItems?.forEach(button => button.destroy());
+        this._radioItems = null;
+        this._tabBox?.destroy();
+        this._tabBox = null;
+        this.entitiesButtonSections?.destroy();
+        this.entitiesButtonSections = null;
+        this.entitiesSection?.destroy();
+        this.entitiesSection = null;
+        this._activeRadioChoice = null;
+    }
+
     async _renderMenu() {
         const renderId = ++this._menuRenderId;
         this._entityRenderId++;
         this._podmanReady = false;
-        this._openEntitySubmenus.clear();
-        this._pendingEntityRefresh = false;
+        this._destroyEntitySections();
         this.menu.removeAll();
         const prefs = new PopupMenu.PopupMenuItem("Preferences");
         prefs.connect("activate", () => this.openPreferences());
@@ -225,6 +252,7 @@ export default class ContainersExtension extends Extension {
     }
 
     _resetEntityItems() {
+        this._disconnectEntityMenuSignals();
         this._openEntitySubmenus.clear();
         this._pendingEntityRefresh = false;
         this.entitiesSection.removeAll();
@@ -232,7 +260,7 @@ export default class ContainersExtension extends Extension {
 
     _addEntityMenuItem(item) {
         if (item.menu) {
-            item.menu.connect("open-state-changed", (_menu, isOpen) => {
+            const signalId = item.menu.connect("open-state-changed", (_menu, isOpen) => {
                 if (isOpen) {
                     this._openEntitySubmenus.add(item);
                     return;
@@ -243,6 +271,7 @@ export default class ContainersExtension extends Extension {
                     this.onRadioOptionSelected(this._activeRadioChoice);
                 }
             });
+            this._entityMenuSignals.set(item.menu, signalId);
         }
         this.entitiesSection.addMenuItem(item);
     }
@@ -287,10 +316,9 @@ export default class ContainersExtension extends Extension {
             if (!this._isCurrentEntityRender(renderId, "Containers")) {
                 return;
             }
-            this.entitiesSection.removeAll();
+            this._resetEntityItems();
             const errMsg = `Error occurred when fetching containers ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
-            console.error(`${errMsg}: ${err}`);
         }
     }
 
@@ -306,7 +334,6 @@ export default class ContainersExtension extends Extension {
             if (pods.length > 0) {
                 pods.forEach(p => {
                     if (!Podman.isValidId(p.Id)) {
-                        console.warn(`ignoring pod with unexpected id ${p.Id}`);
                         return;
                     }
                     this._addEntityMenuItem(
@@ -324,10 +351,9 @@ export default class ContainersExtension extends Extension {
             if (!this._isCurrentEntityRender(renderId, "Pods")) {
                 return;
             }
-            this.entitiesSection.removeAll();
+            this._resetEntityItems();
             const errMsg = `Error occurred when fetching pods ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
-            console.error(`${errMsg}: ${err}`);
         }
     }
 
@@ -358,7 +384,6 @@ export default class ContainersExtension extends Extension {
                         return;
                     }
                     if (!Podman.isValidId(image.Id)) {
-                        console.warn(`ignoring image with unexpected id ${image.Id}`);
                         return;
                     }
                     this._addEntityMenuItem(new ImageSubMenuItem(
@@ -371,10 +396,9 @@ export default class ContainersExtension extends Extension {
             if (!this._isCurrentEntityRender(renderId, "Images")) {
                 return;
             }
-            this.entitiesSection.removeAll();
+            this._resetEntityItems();
             const errMsg = `Error occurred when fetching images ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
-            console.error(`${errMsg}: ${err}`);
         }
     }
 
@@ -390,7 +414,6 @@ export default class ContainersExtension extends Extension {
             if (volumes.length > 0) {
                 volumes.forEach(volume => {
                     if (typeof volume.Name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(volume.Name)) {
-                        console.warn(`ignoring volume with unexpected name ${volume.Name}`);
                         return;
                     }
                     this._addEntityMenuItem(new VolumeSubMenuItem(
@@ -403,10 +426,9 @@ export default class ContainersExtension extends Extension {
             if (!this._isCurrentEntityRender(renderId, "Volumes")) {
                 return;
             }
-            this.entitiesSection.removeAll();
+            this._resetEntityItems();
             const errMsg = `Error occurred when fetching volumes ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
-            console.error(`${errMsg}: ${err}`);
         }
     }
 
@@ -422,7 +444,6 @@ export default class ContainersExtension extends Extension {
             if (networks.length > 0) {
                 networks.forEach(network => {
                     if (!Podman.isValidId(network.id)) {
-                        console.warn(`ignoring network with unexpected id ${network.id}`);
                         return;
                     }
                     this._addEntityMenuItem(new NetworkSubMenuItem(
@@ -435,10 +456,9 @@ export default class ContainersExtension extends Extension {
             if (!this._isCurrentEntityRender(renderId, "Networks")) {
                 return;
             }
-            this.entitiesSection.removeAll();
+            this._resetEntityItems();
             const errMsg = `Error occurred when fetching networks ${err}`;
             this.entitiesSection.addMenuItem(new PopupMenu.PopupMenuItem(errMsg));
-            console.error(`${errMsg}: ${err}`);
         }
     }
 
