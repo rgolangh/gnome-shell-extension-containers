@@ -10,8 +10,8 @@ tarbal:
 	tar -czvf gnome-shell-extension-containers-$(VERSION).tar.gz --transform=s/src/gnome-shell-extension-containers-$(VERSION)/ src/*
 
 rpm: tarbal
-	mkdir -m 777 $(shell pwd)/rpms || true
-	podman build -v $(shell pwd)/rpms:/rpms:Z .
+	mkdir -p $(shell pwd)/rpms
+	podman build --build-arg EXTENSION_VERSION=$(VERSION) -v $(shell pwd)/rpms:/rpms:Z .
 
 build: tarbal
 	glib-compile-schemas src/schemas
@@ -62,4 +62,3 @@ all: \
 	enable
 
 .PHONY: tarbal build debug debug-headless test-user enable install all lint
-
