@@ -446,5 +446,3 @@ export class Pod {
         runCommandInTerminal(this.terminal, podmanCmd("pod stats"), this.Id, "");
     }
 }
-
-
