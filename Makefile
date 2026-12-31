@@ -3,6 +3,7 @@ RPM_VERSION ?= $(shell printf '%s\n' '$(VERSION)' | sed -E 's/^v//; s/-.*//')
 RPM_VERSION_SUFFIX = $(shell printf '%s\n' '$(VERSION)' | sed -E 's/^v//; s/^[0-9]+\.[0-9]+\.[0-9]+-?//; s/-/./g')
 RPM_RELEASE ?= $(if $(RPM_VERSION_SUFFIX),$(if $(filter alpha.% beta.% rc.%,$(RPM_VERSION_SUFFIX)),0.$(RPM_VERSION_SUFFIX),2.$(RPM_VERSION_SUFFIX)),1)
 TARGET_FILE := containers@royg.shell-extension_$(VERSION).zip
+SHEXLI_IMAGE ?= localhost/containers-shexli:latest
 EXTRA_SOURCES = \
 	--extra-source=podman-icon.svg \
 	--extra-source=classic.css \
@@ -23,6 +24,11 @@ build: tarbal
 	glib-compile-schemas src/schemas
 	gnome-extensions pack -f $(EXTRA_SOURCES) src/
 	mv containers@royg.shell-extension.zip $(TARGET_FILE)
+	podman build --file build/shexli/Containerfile --tag $(SHEXLI_IMAGE) build/shexli
+	podman run --rm --interactive --network=none --read-only \
+		--tmpfs /tmp:rw,nosuid,nodev,noexec --user 65534:65534 --cap-drop=all \
+		--security-opt=no-new-privileges --entrypoint /bin/sh $(SHEXLI_IMAGE) \
+		-c 'cat > /tmp/extension.zip && exec shexli /tmp/extension.zip' < "$(TARGET_FILE)"
 
 install: build
 	gnome-extensions install -f $(TARGET_FILE)

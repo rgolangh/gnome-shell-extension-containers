@@ -1,0 +1,12 @@
+FROM registry.access.redhat.com/ubi9/python-312:latest
+
+USER 0
+RUN python3 -m venv /opt/shexli
+
+COPY requirements.txt /tmp/requirements.txt
+RUN /opt/shexli/bin/pip install --no-cache-dir --only-binary=:all: \
+    --require-hashes -r /tmp/requirements.txt
+
+ENV PATH="/opt/shexli/bin:${PATH}"
+ENTRYPOINT ["shexli"]
+USER 1001

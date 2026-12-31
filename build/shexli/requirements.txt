@@ -1,0 +1,10 @@
+# Shexli 0.2.1 and its runtime dependencies, pinned and hash-verified from PyPI.
+# Refresh these versions and hashes when updating the analyzer.
+shexli==0.2.1 \
+    --hash=sha256:223e74bbf9293230fa9f5247e18801af7380ee466be994fc2a4b699d803d65a6
+tree-sitter==0.27.0 \
+    --hash=sha256:646e716cc256497e76a86b7651e2aa32c01c15b8e2ff703fa19d2fb952f0a368 \
+    --hash=sha256:61a7637786ca2efead67e9861746a2876b3e5ef5fa2542ed278f4dbe5976bfa7
+tree-sitter-javascript==0.25.0 \
+    --hash=sha256:9dc04ba91fc8583344e57c1f1ed5b2c97ecaaf47480011b92fbeab8dda96db75 \
+    --hash=sha256:199d09985190852e0912da2b8d26c932159be314bc04952cf917ed0e4c633e6b
