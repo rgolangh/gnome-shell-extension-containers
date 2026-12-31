@@ -15,6 +15,19 @@ Gio._promisify(Gio.Subprocess.prototype,
 
 export var podmanVersion;
 
+/**
+ * Podman entity ids are 12-64 hex characters (short or full sha ids).
+ * Entities reported with anything else are ignored - a real podman always
+ * satisfies this, and it keeps hostile endpoint data from flowing into
+ * command lines and request paths.
+ *
+ * @param {string} id - an entity id as reported by the api
+ * @returns {boolean} true when the id is a plausible podman id
+ */
+export function isValidId(id) {
+    return typeof id === "string" && /^[0-9a-f]{12,64}$/i.test(id);
+}
+
 // the extension settings, set once on enable()
 let extensionSettings = null;
 
@@ -51,6 +64,10 @@ export async function getContainers(settings) {
     const containers = [];
     jsonContainers.forEach(e => {
         console.debug(e);
+        if (!isValidId(e.Id)) {
+            console.warn(`ignoring container with unexpected id ${e.Id}`);
+            return;
+        }
         let c = new Container(e, settings);
         containers.push(c);
     });
@@ -275,7 +292,9 @@ export function podmanCmd(args = "") {
  * @returns {string} command     output
  */
 async function runCommand(command, containerName) {
-    const cmdline = `${podmanCmd(command)} ${containerName}`;
+    // quote the name so endpoint data can never turn into extra arguments
+    // or shell syntax
+    const cmdline = `${podmanCmd(command)} ${GLib.shell_quote(containerName)}`;
     console.info(`running command ${cmdline}`);
 
     let out;
@@ -304,14 +323,15 @@ async function runCommand(command, containerName) {
  *      just exits. For commands that are streaming like 'stats' this doesn't have an effect.
  */
 function runCommandInTerminal(terminal, command, containerName, args, keepOpenOnExit) {
+    // quote the name so endpoint data can never turn into extra arguments
+    // or shell syntax, in either the GLib parse or the inner bash -c
+    const quotedName = GLib.shell_quote(containerName);
     let cmdline;
     if (keepOpenOnExit) {
-        // quote the whole inner command so the connection uri survives both
-        // the GLib shell parse and the inner bash -c
-        const inner = `${command} ${containerName} ${args};read i`;
+        const inner = `${command} ${quotedName} ${args};read i`;
         cmdline = `${terminal} bash -c ${GLib.shell_quote(inner)}`;
     } else {
-        cmdline = `${terminal} ${command} ${containerName} ${args}`;
+        cmdline = `${terminal} ${command} ${quotedName} ${args}`;
     }
     console.debug(`running command ${cmdline}`);
     try {

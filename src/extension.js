@@ -185,6 +185,10 @@ export default class ContainersExtension extends Extension {
             if (pods.length > 0) {
                 pods.forEach(p => {
                     console.debug(p);
+                    if (!Podman.isValidId(p.Id)) {
+                        console.warn(`ignoring pod with unexpected id ${p.Id}`);
+                        return;
+                    }
                     console.debug(`setting ${this._settings}`);
                     this.entitiesSection.addMenuItem(
                         new PodSubMenuItem(new Podman.Pod(p, this._settings)));
