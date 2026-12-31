@@ -26,16 +26,11 @@
 
 This extension provides a convenient GNOME Shell menu to manage your Podman containers. Supported actions include:
 
-- **Start**: Initialize containers.
-- **Stop**: Terminate running containers.
-- **Remove**: Delete containers.
-- **Pause**: Suspend container processes.
-- **Restart**: Reboot containers.
-- **Top Resources**: Display resource usage stats.
-- **Shell Access**: Open a terminal shell in the container.
-- **Live Stats**: View real-time statistics in a new terminal.
-- **Logs Monitoring**: Follow logs in a new terminal session.
-- **Inspect Info**: View and copy detailed inspection information.
+- **Manage containers and pods:** Start, stop, pause, restart, and remove.
+- **Manage images, volumes, and networks:** Browse and remove resources; prune containers and images.
+- **Monitor and troubleshoot:** View logs, open a shell, watch processes and resource statistics, and copy container details.
+- **Switch connections:** Change the active Podman connection from the menu or configure connections in Preferences.
+- **Quick start:** Create a Fedora Rawhide container from the menu.
 
 ## Installation
 
@@ -103,14 +98,18 @@ Sort the container list by one of the built-in fields:
 
 ## Connections
 
-The extension talks to podman through its REST API, so it can manage any podman instance you can reach—not just the default user session. The panel menu shows the active connection and lets you switch between the configured ones on the fly; the Preferences → Connections page manages them.
+The extension communicates with Podman through its REST API. Local connections use a Unix domain socket provided by Podman's systemd socket unit, `podman.socket`; the socket must be active and accessible. The extension offers to activate the default user socket if it is missing.
+
+### Switching connections
+
+The panel menu shows the active connection in the **Podman** switcher. Select another configured connection there to switch immediately, or add and manage connections in **Preferences → Connections**. Terminal actions use the same active connection as the menu.
 
 Out of the box there are two built-in connections:
 
-- **`user`** — `unix:///var/run/user/$UID/podman/podman.sock`, the `podman.socket` user service (the menu offers to activate it when missing)
-- **`root`** — `unix:///run/podman/podman.sock`, the system `podman.socket` unit for rootful containers
+- **`user`** — `unix:///var/run/user/$UID/podman/podman.sock`, provided by the user `podman.socket` unit. Start it with `systemctl --user enable --now podman.socket`.
+- **`root`** — `unix:///run/podman/podman.sock`, provided by the system `podman.socket` unit. Start it with `sudo systemctl enable --now podman.socket`; access permissions may also need configuration.
 
-Additional connections are configured as `{"name": "...", "uri": "..."}` entries under the `podman-connections` gsettings key. Supported URI schemes:
+Additional connections can target any Podman instance you can reach. Configure them as `{"name": "...", "uri": "..."}` entries under the `podman-connections` gsettings key. Supported URI schemes:
 
 | Scheme | Notes |
 | --- | --- |
@@ -122,7 +121,7 @@ Terminal actions (`Show Logs`, `Open Shell`, `Watch Top`, `Watch Statistics`) ru
 
 ### Working with rootful containers
 
-The root socket is owned by root, so a user session cannot connect to it out of the box. Either expose it to your user, for example with a systemd socket override:
+The root socket is owned by root, so a user session cannot connect to it out of the box. After starting the system `podman.socket` unit, either expose the socket to your user, for example with a systemd socket override:
 
 ```bash
 systemctl edit podman.socket
