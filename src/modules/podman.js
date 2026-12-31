@@ -155,7 +155,6 @@ class Container {
             ? new Date(startedAt * 1000) : null;
         this.Image = jsonContainer.Image;
         this.Command = jsonContainer.Command;
-        this.Entrypoint = jsonContainer.Entrypoint;
         this.Labels = jsonContainer.Labels ?? {};
         this.Ports = jsonContainer.Ports;
         this.Size = jsonContainer.Size;
@@ -168,8 +167,6 @@ class Container {
         this.image = jsonContainer.Image;
         this.command = Array.isArray(jsonContainer.Command)
             ? jsonContainer.Command.join(" ") : jsonContainer.Command;
-        this.entrypoint = Array.isArray(jsonContainer.Entrypoint)
-            ? jsonContainer.Entrypoint.join(" ") : jsonContainer.Entrypoint ?? null;
         this.labels = jsonContainer.Labels;
         this.ports = jsonContainer.Ports?.map(e => {
             const ip = e.host_ip ?? e.IP ?? "";
@@ -242,9 +239,6 @@ class Container {
             containerDetails.push(`Command: ${this.command}`);
         }
 
-        if (this.entrypoint !== null && this.entrypoint !== undefined) {
-            containerDetails.push(`Entrypoint: ${this.entrypoint}`);
-        }
         containerDetails.push(`Ports: ${this.ports}`);
 
         return containerDetails.join("\n");
@@ -416,13 +410,14 @@ function _read(inputStream, onEvent) {
 
 export class Pod {
     // settings: the extension's Gio.settings
-    constructor(jsonPod, settings) {
+    constructor(jsonPod, settings, onChange = () => {}) {
         this.Id = jsonPod.Id;
         this.Name = jsonPod.Name;
         this.Status = jsonPod.Status;
         this.Labels = jsonPod.Labels ?? {};
         this.Containers = jsonPod.Containers ?? [];
         this.terminal = settings.get_string("terminal");
+        this.onChange = onChange;
     }
 
     start() {
@@ -470,10 +465,18 @@ export class Pod {
  * @param {string} action - action description
  * @param {Function} request - API request to run
  */
-function runPodApiCommand(pod, action, request) {
-    Promise.resolve().then(request).catch(e => {
+async function runPodApiCommand(pod, action, request) {
+    try {
+        await request();
+    } catch (e) {
         const error = `Error occurred when attempting to ${action} pod ${pod.Name}`;
         Main.notify(error, e.message);
         console.error(`${error}: ${e.message}`);
-    });
+        return;
+    }
+    try {
+        await pod.onChange();
+    } catch (e) {
+        console.error(`Unable to refresh pod ${pod.Name}: ${e.message}`);
+    }
 }

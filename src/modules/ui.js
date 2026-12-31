@@ -15,7 +15,7 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(container, settings) {
+    constructor(container, settings, onChange = () => {}) {
         super(container.Names[0]);
         this.menu.box.add_style_class_name("container-menu-item");
         const label = new St.Label({text: container.Image});
@@ -50,7 +50,7 @@ export class ContainerSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         );
         pauseBtn.toggle_mode = true;
         const deleteBtn = createActionButton(
-            () => new RemoveDialog("container", container.Names[0], () => container.rm()).open(1, true),
+            () => new RemoveDialog("container", container.Names[0], () => container.rm(), onChange).open(1, true),
             "user-trash-symbolic");
 
         switch (container.State) {
@@ -159,7 +159,9 @@ export class PodSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         );
         pauseBtn.toggle_mode = true;
         const deleteBtn = createActionButton(
-            () => new RemoveDialog("pod", pod.Name, () => PodmanApi.request(`pods/${pod.Id}`, "DELETE")).open(1, true),
+            () => new RemoveDialog("pod", pod.Name,
+                () => PodmanApi.request(`pods/${encodeURIComponent(pod.Id)}`, "DELETE"),
+                () => pod.onChange()).open(1, true),
             "user-trash-symbolic");
 
         switch (pod.Status) {
@@ -242,7 +244,7 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(image, _settings) {
+    constructor(image, _settings, onChange = () => {}) {
         const imageName = image.RepoTags?.[0] ?? image.Id;
         super(imageName);
         this.menu.box.add_style_class_name("container-menu-item");
@@ -261,7 +263,7 @@ export class ImageSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         const deleteBtn = createActionButton(
             () => new RemoveDialog("image", imageName, () => {
                 return PodmanApi.request(`images/${encodeURIComponent(image.Id)}`, "DELETE");
-            }).open(1, true),
+            }, onChange).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
@@ -286,7 +288,7 @@ export class VolumeSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(volume, _settings) {
+    constructor(volume, _settings, onChange = () => {}) {
         super(volume.Name);
         this.menu.box.add_style_class_name("container-menu-item");
         const label = new St.Label({text: volume.Name});
@@ -303,15 +305,15 @@ export class VolumeSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
                     throw new Error("Volume has an invalid name");
                 }
                 return PodmanApi.request(`volumes/${encodeURIComponent(volume.Name)}`, "DELETE");
-            }).open(1, true),
+            }, onChange).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
         const info = new PopupMenu.PopupMenuItem([
-            `UID: ${volume.UID}`,
-            `GID: ${volume.GID}`,
-            `Labels: ${volume.Labels}`,
-            `Mount point: ${volume.Mountpoint}`,
+            `UID: ${volume.UID ?? "n/a"}`,
+            `GID: ${volume.GID ?? "n/a"}`,
+            `Labels: ${Object.entries(volume.Labels ?? {}).map(([key, value]) => `${key}=${value}`).join("\n\t") || "n/a"}`,
+            `Mount point: ${volume.Mountpoint ?? "n/a"}`,
         ].join("\n"));
         info.add_style_class_name("container-info");
         this.menu.addMenuItem(info);
@@ -324,7 +326,7 @@ export class NetworkSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         GObject.registerClass(this);
     }
 
-    constructor(network, _settings) {
+    constructor(network, _settings, onChange = () => {}) {
         super(network.name);
         this.menu.box.add_style_class_name("container-menu-item");
         const label = new St.Label({text: network.name});
@@ -338,7 +340,7 @@ export class NetworkSubMenuItem extends PopupMenu.PopupSubMenuMenuItem {
         const deleteBtn = createActionButton(
             () => new RemoveDialog("network", network.name, () => {
                 return PodmanApi.request(`networks/${encodeURIComponent(network.id)}`, "DELETE");
-            }).open(1, true),
+            }, onChange).open(1, true),
             "user-trash-symbolic");
         this.insert_child_at_index(deleteBtn, 4);
 
@@ -379,7 +381,7 @@ export class ConfirmationDialog extends ModalDialog.ModalDialog {
         GObject.registerClass(this);
     }
 
-    constructor(title, description, confirmLabel, action) {
+    constructor(title, description, confirmLabel, action, onSuccess = () => {}) {
         super();
         const content = new Dialog.MessageDialogContent({
             title,
@@ -394,7 +396,11 @@ export class ConfirmationDialog extends ModalDialog.ModalDialog {
         this.addButton({
             action: () => {
                 this.close();
-                Promise.resolve().then(action).catch(e => {
+                Promise.resolve().then(action).then(result => {
+                    if (result !== undefined) {
+                        return onSuccess();
+                    }
+                }).catch(e => {
                     Main.notify("Podman action failed", e.message);
                     console.error(`Podman action failed: ${e.message}`);
                 });
@@ -409,12 +415,13 @@ class RemoveDialog extends ConfirmationDialog {
         GObject.registerClass(this);
     }
 
-    constructor(entityType, entityName, removeFunc) {
+    constructor(entityType, entityName, removeFunc, onSuccess = () => {}) {
         super(
             `Remove ${entityType}`,
             `Are you sure you want to remove ${entityType} ${entityName}?`,
             "Remove",
-            removeFunc
+            removeFunc,
+            onSuccess
         );
     }
 }
