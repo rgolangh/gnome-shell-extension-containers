@@ -16,7 +16,7 @@
 
     <key name="podman-connections" type="as">
       <default>[]</default>
-      <description>Podman connections as JSON objects {"name": "...", "uri": "..."}. Supported uri schemes are unix:// for local sockets (user or root) and http://, https://, tcp:// for remote podman machines or forwarded ports. An empty list means the built-in user and root sockets</description>
+      <description>Podman connections as JSON objects {"name": "...", "uri": "..."}. Supported uri schemes are unix:// for local sockets (user or root) and http:// or https:// for remote podman machines, ssh-forwarded sockets or other endpoints - prefer https:// since http:// is cleartext. An empty list means the built-in user and root sockets</description>
     </key>
 
     <key name="podman-connection" type="s">

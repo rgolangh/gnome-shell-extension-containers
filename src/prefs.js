@@ -6,7 +6,8 @@ import {ExtensionPreferences, gettext as _} from "resource:///org/gnome/Shell/Ex
 
 import {
     loadConnections,
-    saveConnections
+    saveConnections,
+    SUPPORTED_SCHEMES
 } from "./modules/connections.js";
 
 export default class ContainersPreferences extends ExtensionPreferences {
@@ -95,7 +96,7 @@ export default class ContainersPreferences extends ExtensionPreferences {
 
         const listGroup = new Adw.PreferencesGroup({
             title: _("Configured Connections"),
-            description: _("Endpoints such as unix:///run/podman/podman.sock for the root socket, or tcp://host:port for a podman machine. An empty list falls back to the built-in user and root sockets"),
+            description: _("Endpoints such as unix:///run/podman/podman.sock for the root socket, or https://host:port for a podman machine. An empty list falls back to the built-in user and root sockets"),
         });
         page.add(listGroup);
 
@@ -161,7 +162,7 @@ export default class ContainersPreferences extends ExtensionPreferences {
         });
         addGroup.add(nameRow);
         const uriRow = new Adw.EntryRow({
-            title: _("New connection uri (unix:///path/to.sock, tcp://host:port)"),
+            title: _("New connection uri (unix:///path/to.sock, https://host:port)"),
             show_apply_button: true, // apply acts as the add button
         });
         uriRow.connect("apply", () => {
@@ -170,11 +171,16 @@ export default class ContainersPreferences extends ExtensionPreferences {
             if (name === "" || uri === "") {
                 return;
             }
-            const connections = loadConnections(settings);
-            if (connections.some(c => c.name === name)) {
+            if (!SUPPORTED_SCHEMES.some(s => uri.startsWith(s))) {
                 uriRow.add_css_class("error");
                 return;
             }
+            const connections = loadConnections(settings);
+            if (connections.some(c => c.name === name)) {
+                nameRow.add_css_class("error");
+                return;
+            }
+            nameRow.remove_css_class("error");
             uriRow.remove_css_class("error");
             saveConnections(settings, [...connections, {name, uri}]);
             nameRow.set_text("");

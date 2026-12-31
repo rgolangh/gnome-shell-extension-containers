@@ -23,6 +23,14 @@ export const DEFAULT_ROOT_CONNECTION = {
 export const DEFAULT_CONNECTIONS = [DEFAULT_USER_CONNECTION, DEFAULT_ROOT_CONNECTION];
 
 /**
+ * The supported connection uri schemes. unix:// covers local sockets (user
+ * or root); http(s):// covers remote podman machines, ssh-forwarded
+ * sockets and other endpoints - use https:// when the endpoint supports
+ * TLS, http:// is cleartext.
+ */
+export const SUPPORTED_SCHEMES = ["unix://", "http://", "https://"];
+
+/**
  * Parse one podman-connections entry, a JSON string of the form
  * {"name": "...", "uri": "..."}. Returns null for malformed entries.
  * @param {string} entry - serialized connection
@@ -32,9 +40,10 @@ function parseConnection(entry) {
     try {
         const conn = JSON.parse(entry);
         if (typeof conn.name === "string" && conn.name !== "" &&
-            typeof conn.uri === "string" && conn.uri !== "") {
+            typeof conn.uri === "string" && SUPPORTED_SCHEMES.some(s => conn.uri.startsWith(s))) {
             return conn;
         }
+        console.warn(`ignoring podman connection ${entry}: unsupported uri, expected ${SUPPORTED_SCHEMES.join(", ")}`);
     } catch (e) {
         console.warn(`ignoring malformed podman connection ${entry}: ${e.message}`);
     }
@@ -90,7 +99,7 @@ export function unixSocketPath(uri) {
 
 /**
  * Check a connection is reachable without doing any IO - unix sockets must
- * exist, other schemes (http, https, tcp for a podman machine or an ssh
+ * exist, other schemes (http, https for a podman machine or an ssh
  * port-forward) are assumed reachable until a request fails.
  * @param {object} connection - connection {name, uri}
  * @returns {boolean} true when the connection endpoint is present
