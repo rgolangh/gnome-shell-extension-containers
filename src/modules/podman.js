@@ -62,30 +62,23 @@ class Container {
     constructor(jsonContainer, settings) {
         console.debug(`###@@@@##@@ JSON container -  ${jsonContainer}`);
         this.terminal = settings.get_string("terminal");
-        if (podmanVersion.newerOrEqualTo("5.0.0")) {
-            Object.assign(this, jsonContainer);
-        } else if (podmanVersion.newerOrEqualTo("2.0.3")) {
-            this.name = jsonContainer.Names[0].replace(/^\//, "");
-            this.id = jsonContainer.Id;
-            this.state = jsonContainer.State;
-            this.status = jsonContainer.Status;
-            this.createdAt = new Date(jsonContainer.Created * 1000);
-            this.lables = jsonContainer.Labels;
-            this.image = jsonContainer.Image;
-            this.command = jsonContainer.Command;
-            this.entrypoint = jsonContainer.Entrypoint;
-            if (jsonContainer.Ports === "") {
-                this.ports = "n/a";
-            } else {
-                this.ports = jsonContainer.Ports?.map(e => `host ${e.host_ip}:${e.host_port}/${e.protocol} -> pod ${e.container_port}`);
-            }
-        } else {
-            this.name = jsonContainer.Names;
-            this.id = jsonContainer.ID;
-            this.state = jsonContainer.Status;
-            this.status = jsonContainer.Status;
-            this.createdAt = jsonContainer.Created;
-        }
+        // keep the raw libpod api fields as-is, ui.js uses them (Names, Id, State...)
+        Object.assign(this, jsonContainer);
+        // normalized fields used by details(), toString() and the menu
+        this.name = jsonContainer.Names?.[0]?.replace(/^\//, "") ?? jsonContainer.Id;
+        this.id = jsonContainer.Id;
+        this.state = jsonContainer.State;
+        this.status = jsonContainer.Status;
+        this.createdAt = jsonContainer.Created;
+        this.startedAt = jsonContainer.StartedAt > 0
+            ? new Date(jsonContainer.StartedAt * 1000) : null;
+        this.image = jsonContainer.Image;
+        this.command = Array.isArray(jsonContainer.Command)
+            ? jsonContainer.Command.join(" ") : jsonContainer.Command;
+        this.entrypoint = Array.isArray(jsonContainer.Entrypoint)
+            ? jsonContainer.Entrypoint.join(" ") : jsonContainer.Entrypoint ?? null;
+        this.labels = jsonContainer.Labels;
+        this.ports = jsonContainer.Ports?.map(e => `host ${e.host_ip}:${e.host_port}/${e.protocol} -> pod ${e.container_port}`) ?? "n/a";
     }
 
     start() {
@@ -122,6 +115,7 @@ class Container {
     }
 
     shell() {
+        // eslint-disable-next-line no-template-curly-in-string -- ${...} are shell expansions, not js template placeholders
         const loginShellCmd = "sh -c 's=${SHELL:-$(grep ^$(id -un): /etc/passwd 2>/dev/null | cut -d: -f7)}; exec ${s:-/bin/sh}'";
         runCommandInTerminal(this.terminal, podmanCmd("exec -it"), this.Id, loginShellCmd);
     }
@@ -155,11 +149,11 @@ class Container {
             `Image: ${this.image}`,
             `Created: ${this.createdAt}`,
         ];
-        if (this.Command !== null) {
+        if (this.command) {
             containerDetails.push(`Command: ${this.command}`);
         }
 
-        if (this.entrypoint !== null) {
+        if (this.entrypoint !== null && this.entrypoint !== undefined) {
             containerDetails.push(`Entrypoint: ${this.entrypoint}`);
         }
         containerDetails.push(`Ports: ${this.ports}`);
