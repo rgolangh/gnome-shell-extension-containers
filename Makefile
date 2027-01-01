@@ -38,6 +38,9 @@ shexli: tarbal
 	status=$$?; \
 	if [ $$status -ne 0 ]; then exit $$status; fi; \
 	printf '%s\n' "$$report" | jq -r '"Shexli: \(.summary.finding_count) finding(s)", (.findings[] | "\(.severity) \(.rule_id): \(.message)")'; \
+	if [ "$${GITHUB_ACTIONS:-}" = "true" ]; then \
+		printf '%s\n' "$$report" | jq -r -f build/shexli/github-annotations.jq || exit $$?; \
+	fi; \
 	printf '%s\n' "$$report" | jq -e '.summary.finding_count == 0' >/dev/null
 
 build: shexli pack
