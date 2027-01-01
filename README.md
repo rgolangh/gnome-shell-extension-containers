@@ -61,7 +61,7 @@ You can install this extension directly from the [GNOME Extensions page](https:/
 
 Alternatively, enable it via Extensions → toggle **Containers**.
 
-`make build` runs Shexli after creating the source tarball; `make shexli` invokes the analyzer directly and fails if it reports any findings. Shexli scans the extracted tarball in a Podman container. In GitHub Actions, findings are emitted as file annotations. `make rpm` remains a separate RPM build. Podman and `jq` are required; the analyzer image is built on first use.
+`make build` runs Shexli after creating the source tarball; `make shexli` invokes the analyzer directly. Unallowlisted errors fail the check; warnings and manual-review findings remain visible as GitHub annotations. Known Shexli findings are documented in `build/shexli/allowed-findings.json`. `make rpm` remains a separate RPM build. Podman and `jq` are required; the analyzer image is built on first use.
 
 ## Preferences
 

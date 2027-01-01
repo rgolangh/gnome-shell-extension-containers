@@ -21,7 +21,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create ${GITHUB_REF#refs/tags/} \
+          tag="${GITHUB_REF#refs/tags/}"
+          prerelease_args=()
+          if [[ "$tag" == *-* ]]; then
+            prerelease_args+=(--prerelease)
+          fi
+          gh release create "$tag" "${prerelease_args[@]}" \
             --generate-notes \
             --discussion-category "General" \
-            *${GITHUB_REF#refs/tags/}.zip
+            *"$tag".zip

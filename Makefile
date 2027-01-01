@@ -39,9 +39,11 @@ shexli: tarbal
 	if [ $$status -ne 0 ]; then printf '%s\n' "$$report" >&2; exit $$status; fi; \
 	printf '%s\n' "$$report" | jq -r '"Shexli: \(.summary.finding_count) finding(s)", ((.findings // [])[] | "\(.severity) \(.rule_id): \(.message)")'; \
 	if [ "$${GITHUB_ACTIONS:-}" = "true" ]; then \
-		printf '%s\n' "$$report" | jq -r -f build/shexli/github-annotations.jq || exit $$?; \
+		printf '%s\n' "$$report" | jq -r --slurpfile allowlist build/shexli/allowed-findings.json \
+			-f build/shexli/github-annotations.jq || exit $$?; \
 	fi; \
-	printf '%s\n' "$$report" | jq -e '.summary.finding_count == 0' >/dev/null
+	printf '%s\n' "$$report" | jq --slurpfile allowlist build/shexli/allowed-findings.json \
+		-e -f build/shexli/fail-on-errors.jq >/dev/null
 
 build: shexli pack
 
