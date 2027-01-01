@@ -31,10 +31,14 @@ pack: tarbal
 
 shexli: tarbal
 	podman build --file build/shexli/Containerfile --tag $(SHEXLI_IMAGE) build/shexli
-	podman run --rm --interactive --network=none --read-only \
+	@report=$$(podman run --rm --interactive --network=none --read-only \
 		--tmpfs /tmp:rw,nosuid,nodev,noexec --user 65534:65534 --cap-drop=all \
 		--security-opt=no-new-privileges --entrypoint /bin/sh $(SHEXLI_IMAGE) \
-		-c 'mkdir -p /tmp/extension && tar -xzf - --strip-components=1 -C /tmp/extension && exec shexli /tmp/extension' < "$(SOURCE_TARBALL)"
+		-c 'mkdir -p /tmp/extension && tar -xzf - --strip-components=1 -C /tmp/extension && exec shexli --format json /tmp/extension' < "$(SOURCE_TARBALL)"); \
+	status=$$?; \
+	if [ $$status -ne 0 ]; then exit $$status; fi; \
+	printf '%s\n' "$$report" | jq -r '"Shexli: \(.summary.finding_count) finding(s)", (.findings[] | "\(.severity) \(.rule_id): \(.message)")'; \
+	printf '%s\n' "$$report" | jq -e '.summary.finding_count == 0' >/dev/null
 
 build: shexli pack
 
