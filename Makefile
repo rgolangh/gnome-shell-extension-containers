@@ -36,8 +36,8 @@ shexli: tarbal
 		--security-opt=no-new-privileges --entrypoint /bin/sh $(SHEXLI_IMAGE) \
 		-c 'mkdir -p /tmp/extension && tar -xzf - --strip-components=1 -C /tmp/extension && exec shexli --format json /tmp/extension' < "$(SOURCE_TARBALL)"); \
 	status=$$?; \
-	if [ $$status -ne 0 ]; then exit $$status; fi; \
-	printf '%s\n' "$$report" | jq -r '"Shexli: \(.summary.finding_count) finding(s)", (.findings[] | "\(.severity) \(.rule_id): \(.message)")'; \
+	if [ $$status -ne 0 ]; then printf '%s\n' "$$report" >&2; exit $$status; fi; \
+	printf '%s\n' "$$report" | jq -r '"Shexli: \(.summary.finding_count) finding(s)", ((.findings // [])[] | "\(.severity) \(.rule_id): \(.message)")'; \
 	if [ "$${GITHUB_ACTIONS:-}" = "true" ]; then \
 		printf '%s\n' "$$report" | jq -r -f build/shexli/github-annotations.jq || exit $$?; \
 	fi; \

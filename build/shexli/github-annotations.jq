@@ -8,7 +8,7 @@ def escape_property:
   | gsub(":"; "%3A")
   | gsub(","; "%2C");
 
-.findings[]
+(.findings // [])[]
 | . as $finding
 | (if .severity == "error" then "error"
    elif .severity == "manual_review" then "notice"
