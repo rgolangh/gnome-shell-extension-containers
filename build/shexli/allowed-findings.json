@@ -1,0 +1,10 @@
+[
+  {
+    "rule_id": "EGO-M-004",
+    "severity": "error",
+    "path": "metadata.json",
+    "message": "Field `shell-version` contains invalid values, more than one development release, or implausible future releases.",
+    "snippet": "shell-version=['45', '46', '47', '48', '49', '50', '51']",
+    "reason": "GNOME 51 is stable; Shexli 0.2.1 predates that release and incorrectly reports it as future."
+  }
+]
