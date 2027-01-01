@@ -21,6 +21,9 @@ export default class ContainersExtension extends Extension {
      * enable is the entry point called by gnome-shell
      */
     async enable() {
+        // Test-only probe for the Shexli pull-request CI workflow; do not merge.
+        console.log("Shexli CI probe: intentional EGO-A-004 finding 1");
+        console.log("Shexli CI probe: intentional EGO-A-004 finding 2");
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
         this.menu = this._indicator.menu;
         this._settings = this.getSettings();
