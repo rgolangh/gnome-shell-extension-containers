@@ -5,10 +5,10 @@ jobs:
     name: ESLint
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@v5
+    - uses: actions/setup-node@v5
       with:
-        node-version: '18'
+        node-version: '24'
     - run: npm install
     - run: npm run lint
 
@@ -16,5 +16,5 @@ jobs:
     name: Shexli static analysis
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v5
     - run: make shexli
